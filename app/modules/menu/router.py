@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.dependencies import require_role
 from app.database import get_db
 from app.exceptions import NotFoundError
-from app.schemas import MenuItemCreate, MenuItemUpdate
+from app.schemas import CategoryCreate, CategoryCreated, MenuItemCreate, MenuItemUpdate
 from app.modules.menu.repository import get_menu_repository
 from app.modules.menu.service import MenuService
 
@@ -29,6 +29,21 @@ def get_menu_category(category_id: int, db: Session = Depends(get_db)):
         return service.get_category(category_id)
     except NotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
+
+
+@router.post("/categories", status_code=201, response_model=CategoryCreated,
+             summary="Создать категорию меню")
+def create_menu_category(
+    payload: CategoryCreate,
+    current_user=Depends(require_role("admin", "cook")),
+    db: Session = Depends(get_db),
+):
+    service = MenuService(get_menu_repository(db))
+    try:
+        category_id = service.create_category(payload.name)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"status": "success", "category_id": category_id, "name": payload.name.strip()}
 
 
 @router.post("/items")

@@ -132,6 +132,23 @@ class SecurityTest(unittest.TestCase):
         self.assertEqual(response.status_code, 403)
         self.assertEqual(len(memory_db.menu_items), 1)
 
+    def test_cook_creates_category_and_duplicate_is_rejected(self):
+        headers = auth("cook@sirius.ru")
+        response = client.post("/menu/categories", json={"name": "  Десерты  "}, headers=headers)
+
+        self.assertEqual(response.status_code, 201)
+        category_id = response.json()["category_id"]
+        self.assertEqual(response.json()["name"], "Десерты")
+        self.assertEqual(client.get(f"/menu/categories/{category_id}").json()["name"], "Десерты")
+        duplicate = client.post("/menu/categories", json={"name": "Десерты"}, headers=headers)
+        self.assertEqual(duplicate.status_code, 400)
+
+    def test_student_cannot_create_category(self):
+        response = client.post("/menu/categories", json={"name": "Десерты"},
+                               headers=auth("ivan@sirius.ru"))
+
+        self.assertEqual(response.status_code, 403)
+
     # ---------- 403: чужой объект (IDOR)
 
     def test_cancel_foreign_order_403(self):

@@ -24,6 +24,19 @@ class MenuService:
             raise NotFoundError("Категория не найдена")
         return category
 
+    def create_category(self, name: str) -> int:
+        """Добавить категорию с уникальным названием."""
+        name = name.strip()
+        if len(name) < 2:
+            raise ValueError("Название категории слишком короткое")
+        if len(name) > 50:
+            raise ValueError("Название категории не должно быть длиннее 50 символов")
+        if self.repository.get_category_by_name(name):
+            raise ValueError("Категория с таким названием уже существует")
+        category_id = self.repository.save_category(name)
+        self.repository.invalidate_cache()
+        return category_id
+
     def create_item(self, name: str, price: float, category_id: int | None = None) -> int:
         """
         Добавление блюда в меню. Возвращает id блюда.

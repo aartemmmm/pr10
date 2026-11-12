@@ -9,6 +9,7 @@ import grpc
 
 import delivery_pb2 as pb
 import delivery_pb2_grpc as rpc
+from app.core.config import settings
 from app.database import SessionLocal
 from app.exceptions import AccessDeniedError, ForbiddenError, NotFoundError
 from app.modules.delivery.repository import PostgresDeliveryRepository
@@ -68,7 +69,7 @@ class DeliveryServicer(rpc.DeliveryServiceServicer):
         # Учебный поток статусов не изменяет запись в базе.
         yield pb.DeliveryStatus(status="in_progress")
         for status in ("on_the_way", "delivered"):
-            sleep(5)
+            sleep(2)
             if not context.is_active():
                 return
             yield pb.DeliveryStatus(status=status)
@@ -81,9 +82,9 @@ class DeliveryServicer(rpc.DeliveryServiceServicer):
 def serve():
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=10))
     rpc.add_DeliveryServiceServicer_to_server(DeliveryServicer(), server)
-    server.add_insecure_port("127.0.0.1:50051")
+    server.add_insecure_port(settings.DELIVERY_GRPC_BIND)
     server.start()
-    print("Delivery gRPC Server running on port 50051", flush=True)
+    print(f"Delivery gRPC Server running on {settings.DELIVERY_GRPC_BIND}", flush=True)
     try:
         server.wait_for_termination()
     except KeyboardInterrupt:

@@ -1,4 +1,19 @@
-version: "3.9"
+name: lab-rpm-6
+
+x-app: &app
+  image: lab-rpm-6-app
+  build: .
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql://sirius:sirius@db:5432/sirius_food
+    REDIS_URL: redis://redis:6379/0
+    DELIVERY_GRPC_TARGET: delivery:50051
+
+x-ready: &ready
+  migrate:
+    condition: service_completed_successfully
+  redis:
+    condition: service_healthy
 
 services:
   db:
@@ -7,15 +22,71 @@ services:
       POSTGRES_USER: sirius
       POSTGRES_PASSWORD: sirius
       POSTGRES_DB: sirius_food
-    ports:
-      - "5432:5432"
     volumes:
       - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "sirius", "-d", "sirius_food"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
 
   redis:
     image: redis:7
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    <<: *app
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  delivery:
+    <<: *app
+    environment:
+      DATABASE_URL: postgresql://sirius:sirius@db:5432/sirius_food
+      DELIVERY_GRPC_BIND: "0.0.0.0:50051"
+    command: ["python", "delivery_server.py"]
+    depends_on: *ready
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 50051), timeout=1).close()"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    <<: *app
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
     ports:
-      - "6379:6379"
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      <<: *ready
+      delivery:
+        condition: service_healthy
+
+  worker:
+    <<: *app
+    command: ["celery", "-A", "app.core.celery_app", "worker", "-Q", "default", "-E", "--loglevel=info"]
+    depends_on: *ready
+
+  beat:
+    <<: *app
+    command: ["celery", "-A", "app.core.celery_app", "beat", "--loglevel=info"]
+    depends_on: *ready
+
+  flower:
+    <<: *app
+    command: ["celery", "-A", "app.core.celery_app", "flower", "--port=5555", "--persistent=True", "--db=/data/flower"]
+    ports:
+      - "127.0.0.1:5555:5555"
+    volumes:
+      - flower_data:/data
+    depends_on: *ready
 
 volumes:
   pg_data:
+  flower_data:

@@ -4,6 +4,7 @@ from queue import Queue
 
 import grpc
 
+from app.core.config import settings
 from app.modules.delivery.grpc_client import DeliveryGrpcClient
 
 
@@ -41,7 +42,7 @@ def main():
     args = parser.parse_args()
 
     try:
-        with grpc.insecure_channel("127.0.0.1:50051") as channel:
+        with grpc.insecure_channel(settings.DELIVERY_GRPC_TARGET) as channel:
             client = DeliveryGrpcClient(channel)
             if args.command == "track":
                 for response in client.track_delivery(args.delivery_id, args.user_id):

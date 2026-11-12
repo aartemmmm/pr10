@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     SECRET_KEY: str
     DATABASE_URL: str
     REDIS_URL: str = "redis://localhost:6379"
+    DELIVERY_GRPC_TARGET: str = "127.0.0.1:50051"
+    DELIVERY_GRPC_BIND: str = "127.0.0.1:50051"
     DEBUG: bool = False
     ALLOWED_ORIGINS: list[str] = []
     # Какую реализацию репозиториев использовать (из lab2):

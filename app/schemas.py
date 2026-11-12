@@ -24,6 +24,16 @@ class MenuItemCreate(BaseModel):
     category_id: int | None = None
 
 
+class CategoryCreate(BaseModel):
+    name: str
+
+
+class CategoryCreated(BaseModel):
+    status: str
+    category_id: int
+    name: str
+
+
 class MenuItemUpdate(BaseModel):
     name: str | None = None
     price: float | None = None

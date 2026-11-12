@@ -61,6 +61,14 @@ class MenuRepository(ABC):
         """Категория с её блюдами. Если категории нет - None."""
 
     @abstractmethod
+    def get_category_by_name(self, name: str):
+        """Найти категорию по названию."""
+
+    @abstractmethod
+    def save_category(self, name: str) -> int:
+        """Сохранить категорию и вернуть её id."""
+
+    @abstractmethod
     def invalidate_cache(self) -> None:
         """Сбросить кеш меню (вызывается после изменения меню)."""
 
@@ -169,6 +177,16 @@ class PostgresMenuRepository(MenuRepository):
 
         return self._cache_aside(f"menu:category:{category_id}", MENU_CATEGORY_TTL, load_from_db)
 
+    def get_category_by_name(self, name: str):
+        return self.db.query(Category).filter(Category.name == name).first()
+
+    def save_category(self, name: str) -> int:
+        category = Category(name=name)
+        self.db.add(category)
+        self.db.commit()
+        self.db.refresh(category)
+        return category.id
+
     def invalidate_cache(self) -> None:
         """Сбрасывает кеш меню: всё меню и все категории."""
         try:
@@ -225,6 +243,15 @@ class InMemoryMenuRepository(MenuRepository):
             return None
         items = [item for item in self.get_all_items() if item["category_id"] == category_id]
         return {"id": category.id, "name": category.name, "items": items}
+
+    def get_category_by_name(self, name: str):
+        return next((category for category in memory_db.categories.values()
+                     if category.name == name), None)
+
+    def save_category(self, name: str) -> int:
+        category_id = max(memory_db.categories, default=0) + 1
+        memory_db.categories[category_id] = memory_db.CategoryRecord(id=category_id, name=name)
+        return category_id
 
     def invalidate_cache(self) -> None:
         # Кеша у in-memory реализации нет, сбрасывать нечего.
