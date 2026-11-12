@@ -1,48 +1,59 @@
-# Практическая работа № 6. Вынос доставки в gRPC-сервис
+# Практическая работа № 7. Событийная архитектура
 
 ## Цель и результат
 
-Модуль доставки «Сириус.Еда» выделен в отдельный процесс. Пользователь по-прежнему работает с FastAPI через Swagger. HTTP-маршруты доставки проверяют JWT и роль, затем вызывают gRPC-сервис через `DeliveryGrpcClient`. На стороне сервера `DeliveryService` проверяет правила назначения и завершения доставки. Оба процесса используют общую PostgreSQL.
+При оплате заказа «Сириус.Еда» сохраняет событие `OrderPaid`. Кухня и доставка получают его через свои очереди RabbitMQ. Статус заказа, списание денег и запись события в outbox фиксируются одной транзакцией PostgreSQL.
 
 ```mermaid
 flowchart LR
-    U["Swagger / клиент"] -->|"HTTP + JWT"| A["FastAPI"]
-    A --> C["DeliveryGrpcClient"]
-    C -->|"gRPC / HTTP/2, protobuf"| D["Сервис доставки"]
-    A -->|"Заказы и пользователи"| P[("PostgreSQL")]
-    D -->|"Назначение, чтение и завершение"| P
-    T["Консольный клиент"] -->|"Трекинг и чат"| D
+    A["FastAPI: оплата"] -->|"Одна транзакция"| P[("PostgreSQL: заказ, баланс, outbox")]
+    P --> W["Публикатор событий из outbox"]
+    W -->|"order.paid / delivery.failed / order.cancelled"| X["RabbitMQ: sirius_events"]
+    X --> KQ["kitchen_queue"] --> K["Кухня"]
+    X --> DQ["delivery_queue"] --> D["Доставка"]
+    X --> OQ["orders_queue"] --> O["Компенсация оплаты"]
+    D -->|"delivery.failed"| P
+    O -->|"order.cancelled"| P
+    KQ & DQ & OQ -.->|"reject без requeue"| E["dlx_exchange → DLQ"]
 ```
 
-## Что добавилось по сравнению с № 5
+## Что добавилось по сравнению с № 6
 
 | Название файла | Описание |
 | --- | --- |
-| [proto/delivery.proto](proto/delivery.proto) | Описаны сообщения и пять RPC: назначение, чтение, завершение, трекинг, чат. |
-| [delivery_pb2.py](delivery_pb2.py) | Сгенерированы классы сообщений Protocol Buffers. |
-| [delivery_pb2_grpc.py](delivery_pb2_grpc.py) | Сгенерированы клиентская обёртка для вызова методов и базовый класс сервера. Описания методов берутся из `.proto`. |
-| [delivery_server.py](delivery_server.py) | Отдельный сервер доставки, обработка бизнес-ошибок, поток статусов и демонстрационный чат. |
-| [app/modules/delivery/grpc_client.py](app/modules/delivery/grpc_client.py) | Адаптер запросов, дедлайны, преобразование ошибок и вывод статусов в лог. |
-| [app/modules/delivery/router.py](app/modules/delivery/router.py) | HTTP-маршруты доставки направлены в gRPC. Ручка `GET /delivery/{delivery_id}/track` передаёт статусы в Swagger по мере получения. |
-| [app/swagger/streaming.js](app/swagger/streaming.js) | Добавляет в Swagger вывод каждого статуса сразу после его получения. |
-| [app/modules/delivery/repository.py](app/modules/delivery/repository.py) | Добавлен поиск доставки по заказу для RPC чтения. |
-| [app/modules/orders/service.py](app/modules/orders/service.py) | После списания баланса новый заказ сразу сохраняется как `paid`, чтобы его можно было передать курьеру. |
-| [delivery_stream_client.py](delivery_stream_client.py) | Консольные команды для трекинга и чата. |
-| [app/core/config.py](app/core/config.py) | Настройки адреса клиента и адреса прослушивания сервера. |
-| [docker-compose.yml](docker-compose.yml) | Запуск API, доставки, миграций, БД, Redis и компонентов Celery в OrbStack. |
-| [Dockerfile](Dockerfile) | Общий образ для процессов приложения. |
-| [requirements.txt](requirements.txt) | Зависимости gRPC и совместимая версия клиента Redis. |
-| [scripts/seed_demo.py](scripts/seed_demo.py) | Демо-аккаунты, категории и борщ для сценария в Swagger. |
-| [tests/test_services.py](tests/test_services.py) | Проверки нового статуса заказа и работы доставки. |
-| [tests/test_security.py](tests/test_security.py) | Проверки ролей, доступа к доставке и создания категорий. |
+| [app/core/events.py](app/core/events.py) | Формирование событий оплаты, ошибки доставки и отмены. |
+| [app/core/rabbitmq.py](app/core/rabbitmq.py) | Обменники, правила привязки очередей, маршрутизация ошибок и подтверждение публикации. |
+| [app/core/config.py](app/core/config.py) | Настройка адреса RabbitMQ. |
+| [.env.example](.env.example) | Пример адреса RabbitMQ. |
+| [app/modules/orders/router.py](app/modules/orders/router.py) | Ручка «Оплатить заказ» в Swagger (`POST /orders/{order_id}/pay`). |
+| [app/modules/orders/service.py](app/modules/orders/service.py) | Раздельное создание и оплата, проверки владельца и состояния. |
+| [app/modules/orders/repository.py](app/modules/orders/repository.py) | Блокировка строк при оплате. Списание, изменение статуса и запись события в одной транзакции. |
+| [app/modules/delivery/repository.py](app/modules/delivery/repository.py) | Согласование автоматического назначения с ручным вызовом gRPC. |
+| [app/modules/delivery/grpc_client.py](app/modules/delivery/grpc_client.py) | Преобразование отсутствующего ID курьера в `None`. |
+| [delivery_server.py](delivery_server.py) | Ответ gRPC для доставки без курьера. |
+| [app/schemas.py](app/schemas.py) | Ответ API допускает отсутствие курьера. |
+| [app/models.py](app/models.py) | Модели кухни, обработанных событий и outbox. |
+| [alembic/versions/5d7e91a0c234_add_event_driven_tables.py](alembic/versions/5d7e91a0c234_add_event_driven_tables.py) | Миграция для трёх таблиц. |
+| [app/workers/consumer.py](app/workers/consumer.py) | Обработка, назначение курьера, идемпотентность и компенсация. |
+| [app/workers/kitchen_consumer.py](app/workers/kitchen_consumer.py) | Запуск потребителя кухни. |
+| [delivery_worker.py](delivery_worker.py) | Запуск потребителя доставки. |
+| [app/workers/orders_consumer.py](app/workers/orders_consumer.py) | Запуск потребителя компенсаций. |
+| [app/workers/outbox_worker.py](app/workers/outbox_worker.py) | Читает неопубликованные события, отправляет их в RabbitMQ и повторяет попытки после сбоев. |
+| [app/workers/dlq_setup.py](app/workers/dlq_setup.py) | Отдельная команда объявления топологии RabbitMQ. |
+| [docker-compose.yml](docker-compose.yml) | RabbitMQ, потребители и outbox в OrbStack. |
+| [requirements.txt](requirements.txt) | Добавлен клиент `aio-pika`. |
+| [tests/test_saga.py](tests/test_saga.py) | Проверки назначения, однократного возврата, отката и порядка событий. |
+| [tests/test_services.py](tests/test_services.py) | Проверки оплаты и статусов заказа. |
+| [tests/test_security.py](tests/test_security.py) | Проверки доступа к оплате. |
 
-## Как работает демонстрация
+## Как работает обработка
 
-- **Одиночный вызов.** На один запрос приходит один ответ. Администратор назначает курьера для оплаченного заказа. Доставку видят владелец заказа и назначенный курьер. Курьер может завершить её, сохранив в базе `completed` у доставки и `delivered` у заказа.
-- **Поток ответов сервера.** `TrackDelivery` отправляет три демонстрационных статуса по одному запросу. В Swagger они появляются примерно через 0, 2 и 4 секунды. Фактические статусы в базе меняются при завершении доставки.
-- **Двунаправленный поток.** В терминальном чате клиент отправляет сообщения и получает демонстрационные ответы курьера в рамках одного открытого вызова.
-- **Сетевые ошибки.** Если сервис недоступен, FastAPI возвращает HTTP 503. Если одиночный вызов не уложился в 5 секунд, FastAPI возвращает HTTP 504.
+- **Создание и оплата.** Новый заказ имеет статус `processing`, баланс остаётся прежним. Отдельный запрос оплаты меняет статус на `paid`, списывает деньги и записывает событие. После публикации кухня создаёт запись `pending`, а обработчик доставки назначает свободного курьера. Потребитель подтверждает сообщение после коммита.
+- **Повтор.** Ключ `(consumer, event_id)` даёт каждому потребителю свою отметку об обработке. Повтор события пропускается.
+- **DLQ.** При ошибке обработки сообщение отклоняется без повторной постановки. RabbitMQ через DLX помещает его в DLQ потребителя.
+- **Saga, задание на 9 баллов.** Если курьера нет, доставка сохраняет `DeliveryFailed`. Потребитель заказов возвращает списанную сумму, отменяет заказ и сохраняет `OrderCancelled`. Кухня получает отмену.
+- **Transactional Outbox, вариант задания на 10 баллов.** Событие хранится в PostgreSQL, пока RabbitMQ недоступен. Воркер отмечает публикацию после подтверждения брокера. При повторной отправке сохраняется прежний `event_id`.
 
-Проверено в OrbStack: назначение, чтение и завершение доставки, запрет просмотра чужой доставки, трекинг и чат. Статусы получены через 0,00, 2,00 и 4,01 с, HTTP 504 — через 5,01 с. Все 47 тестов прошли.
+Проверено в OrbStack. В контрольном прогоне кухня и доставка обработали оплату за 1,97 с, компенсация с отменой на кухне заняла 4,06 с. Повтор события не создал дубликатов. Некорректное сообщение попало в обе очереди ошибок. При остановленном RabbitMQ оплата сохранилась в базе, а после запуска брокера событие дошло до обработчиков примерно за 7,4 с. Все 52 теста прошли.
 
-[Запуск в OrbStack и шпаргалка для защиты](LAB6-GUIDE.md)
+[Запуск в OrbStack и шпаргалка для защиты](LAB7-GUIDE.md)

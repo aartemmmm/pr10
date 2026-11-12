@@ -1,13 +1,14 @@
-name: lab-rpm-6
+name: lab-rpm-7
 
 x-app: &app
-  image: lab-rpm-6-app
+  image: lab-rpm-7-app
   build: .
   env_file: .env
   environment:
     DATABASE_URL: postgresql://sirius:sirius@db:5432/sirius_food
     REDIS_URL: redis://redis:6379/0
     DELIVERY_GRPC_TARGET: delivery:50051
+    RABBITMQ_URL: amqp://sirius:sirius@rabbitmq:5672/
 
 x-ready: &ready
   migrate:
@@ -36,6 +37,22 @@ services:
       test: ["CMD", "redis-cli", "ping"]
       interval: 2s
       timeout: 3s
+      retries: 30
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: sirius
+      RABBITMQ_DEFAULT_PASS: sirius
+    ports:
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 3s
+      timeout: 5s
       retries: 30
 
   migrate:
@@ -87,6 +104,43 @@ services:
       - flower_data:/data
     depends_on: *ready
 
+  kitchen:
+    <<: *app
+    command: ["python", "-m", "app.workers.kitchen_consumer"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+
+  delivery-consumer:
+    <<: *app
+    command: ["python", "delivery_worker.py"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+
+  orders-consumer:
+    <<: *app
+    command: ["python", "-m", "app.workers.orders_consumer"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+
+  outbox:
+    <<: *app
+    command: ["python", "-m", "app.workers.outbox_worker"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+
 volumes:
   pg_data:
   flower_data:
+  rabbitmq_data:
