@@ -1,7 +1,7 @@
 """
 Тесты безопасности через HTTP (FastAPI TestClient).
-PostgreSQL не нужен: репозитории переключаются на in-memory.
-Нужен Redis для rate limiting: docker compose up -d redis
+Репозитории хранят данные в памяти.
+Для ограничения частоты запросов нужен Redis: docker compose up -d redis
 Запуск: python -m unittest discover tests -v
 """
 import unittest
@@ -55,7 +55,7 @@ def auth(email):
 class SecurityTest(unittest.TestCase):
     def setUp(self):
         memory_db.clear()
-        # Сбросить счётчики rate limiting, иначе тесты мешают друг другу.
+        # Сбрасываем счётчики запросов, чтобы тесты не влияли друг на друга.
         for key in redis_client.scan_iter("rate_limit:*"):
             redis_client.delete(key)
         # Задачи Celery не ставим в настоящую очередь Redis: подменяем их заглушками.
@@ -197,7 +197,7 @@ class SecurityTest(unittest.TestCase):
         self.assertEqual(memory_db.users[1].balance, 800)
         self.assertEqual(memory_db.users[2].balance, 1000)
 
-    # ---------- 429: rate limiting
+    # ---------- 429: ограничение частоты запросов
 
     def test_login_rate_limit_429(self):
         codes = []
@@ -210,7 +210,7 @@ class SecurityTest(unittest.TestCase):
         # 5 попыток проходят (неверный пароль - 401), шестая блокируется.
         self.assertEqual(codes, [401, 401, 401, 401, 401, 429])
 
-    # ---------- Refresh Token rotation
+    # ---------- Замена токена обновления
 
     def test_refresh_gives_new_pair(self):
         tokens = login("ivan@sirius.ru")

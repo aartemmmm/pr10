@@ -25,7 +25,7 @@ class RefreshSchema(BaseModel):
 
 
 # Не больше 5 попыток входа в минуту с одного IP - защита от перебора паролей.
-@router.post("/auth/login", dependencies=[Depends(rate_limit(5, 60))])
+@router.post("/auth/login", summary="Войти и получить токены", dependencies=[Depends(rate_limit(5, 60))])
 def login(payload: LoginSchema, db: Session = Depends(get_db)):
     """Аутентификация пользователя и выдача пары токенов."""
     service = AuthService(get_auth_repository(db))
@@ -35,7 +35,7 @@ def login(payload: LoginSchema, db: Session = Depends(get_db)):
         raise HTTPException(401, "Invalid email or password")
 
 
-@router.post("/auth/refresh")
+@router.post("/auth/refresh", summary="Обновить токены")
 def refresh(payload: RefreshSchema, db: Session = Depends(get_db)):
     """Обмен refresh-токена на новую пару токенов (старый refresh отзывается)."""
     service = AuthService(get_auth_repository(db))

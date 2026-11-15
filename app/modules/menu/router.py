@@ -14,14 +14,14 @@ from app.modules.menu.service import MenuService
 router = APIRouter()
 
 
-@router.get("/items")
+@router.get("/items", summary="Показать меню")
 def get_menu_items(db: Session = Depends(get_db)):
     # Меню не секрет: смотреть его можно без токена.
     service = MenuService(get_menu_repository(db))
     return service.get_menu()
 
 
-@router.get("/categories/{category_id}")
+@router.get("/categories/{category_id}", summary="Показать блюда категории")
 def get_menu_category(category_id: int, db: Session = Depends(get_db)):
     # Категория с блюдами, тоже без токена.
     service = MenuService(get_menu_repository(db))
@@ -46,7 +46,7 @@ def create_menu_category(
     return {"status": "success", "category_id": category_id, "name": payload.name.strip()}
 
 
-@router.post("/items")
+@router.post("/items", summary="Добавить блюдо")
 def create_menu_item(
     payload: MenuItemCreate,
     # Менять меню могут только повар и администратор.
@@ -82,7 +82,7 @@ def create_menu_item(
     return {"status": "success", "item_id": item_id}
 
 
-@router.patch("/items/{item_id}")
+@router.patch("/items/{item_id}", summary="Изменить блюдо")
 def update_menu_item(
     item_id: int,
     payload: MenuItemUpdate,

@@ -7,7 +7,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     """Настройки приложения, загружаемые из .env."""
-    # Без SECRET_KEY и DATABASE_URL приложение не запустится (Secure by Default).
+    # Для запуска приложения нужно явно задать SECRET_KEY и DATABASE_URL.
     SECRET_KEY: str
     DATABASE_URL: str
     REDIS_URL: str = "redis://localhost:6379"

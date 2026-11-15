@@ -80,7 +80,7 @@ class MenuRepository(ABC):
 class PostgresMenuRepository(MenuRepository):
     """
     Реализация для PostgreSQL через SQLAlchemy ORM.
-    Чтение меню кешируется в Redis (Cache-Aside).
+    Меню читается из Redis. При промахе данные загружаются из базы и кешируются.
     """
 
     def __init__(self, db: Session):
@@ -111,7 +111,7 @@ class PostgresMenuRepository(MenuRepository):
 
     def _cache_aside(self, key: str, ttl: int, load_from_db):
         """
-        Cache-Aside с защитой от cache stampede.
+        Чтение кеша с защитой от одновременных запросов к базе при промахе.
         Hit - данные из Redis. Miss - в БД идёт только запрос, который взял
         блокировку lock:<key>, остальные ждут, пока он заполнит кеш.
         load_from_db - функция, которая читает данные из БД.
@@ -121,10 +121,10 @@ class PostgresMenuRepository(MenuRepository):
                 # 1. Проверка кеша
                 cached_data = redis_client.get(key)
                 if cached_data is not None:
-                    # Hit: возвращаем данные из кеша
+                    # Данные уже есть в кеше, возвращаем их.
                     return json.loads(cached_data)
 
-                # 2. Miss: пробуем взять блокировку, не дожидаясь её.
+                # Данных в кеше нет. Пробуем взять блокировку без ожидания.
                 # timeout=10 - если запрос упадёт, блокировка сама снимется через 10 секунд.
                 lock = redis_client.lock(f"lock:{key}", timeout=10)
                 if lock.acquire(blocking=False):
@@ -254,7 +254,7 @@ class InMemoryMenuRepository(MenuRepository):
         return category_id
 
     def invalidate_cache(self) -> None:
-        # Кеша у in-memory реализации нет, сбрасывать нечего.
+        # Хранилище в памяти работает без кеша Redis.
         pass
 
     def warm_up_cache(self) -> None:

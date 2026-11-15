@@ -1,5 +1,5 @@
 """
-Настройка Celery. Брокер и хранилище результатов - Redis.
+Настройка Celery. Redis служит брокером и хранилищем результатов.
 Запуск воркера: celery -A app.core.celery_app worker -Q default --loglevel=info
 Запуск Beat:    celery -A app.core.celery_app beat --loglevel=info
 """
@@ -13,7 +13,7 @@ logger = get_task_logger(__name__)
 
 # Создаём приложение Celery.
 # Брокер (Redis) — сюда FastAPI ставит задачи.
-# Backend (Redis) — сюда сохраняются результаты выполнения.
+# Результаты выполнения также сохраняются в Redis.
 celery_app = Celery(
     "sirius_food",
     broker=settings.REDIS_URL,
@@ -35,7 +35,7 @@ celery_app.conf.update(
     task_track_started=True,
 )
 
-# Две очереди: default - обычные задачи, dlq (Dead Letter Queue) - задачи,
+# Две очереди: default для обычных задач и dlq для задач,
 # которые так и не выполнились после всех ретраев.
 # В Redis каждая очередь - это список с тем же именем (redis-cli lrange dlq 0 -1).
 celery_app.conf.task_queues = (
@@ -60,7 +60,7 @@ celery_app.conf.beat_schedule = {
 
 class TaskWithDLQ(Task):
     """
-    Базовый класс задачи с Dead Letter Queue.
+    Базовый класс задачи с очередью окончательных ошибок.
     Сама Celery на Redis не умеет перекладывать упавшие задачи в другую очередь,
     поэтому делаем это в on_failure: Celery вызывает его, когда задача упала
     окончательно (ретраи кончились). Ретрай - это не failure, тут он не вызывается.

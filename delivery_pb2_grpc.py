@@ -26,7 +26,8 @@ if _version_not_supported:
 
 
 class DeliveryServiceStub(object):
-    """Missing associated documentation comment in .proto file."""
+    """Операции сервиса доставки.
+    """
 
     def __init__(self, channel):
         """Constructor.
@@ -62,34 +63,40 @@ class DeliveryServiceStub(object):
 
 
 class DeliveryServiceServicer(object):
-    """Missing associated documentation comment in .proto file."""
+    """Операции сервиса доставки.
+    """
 
     def AssignCourier(self, request, context):
-        """Missing associated documentation comment in .proto file."""
+        """Назначить курьера на оплаченный заказ.
+        """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def CompleteDelivery(self, request, context):
-        """Missing associated documentation comment in .proto file."""
+        """Завершить доставку от имени назначенного курьера.
+        """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def GetDelivery(self, request, context):
-        """Missing associated documentation comment in .proto file."""
+        """Найти доставку по её идентификатору или по идентификатору заказа.
+        """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def TrackDelivery(self, request, context):
-        """Missing associated documentation comment in .proto file."""
+        """Передать клиенту демонстрационные статусы доставки по очереди.
+        """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
     def ChatWithCourier(self, request_iterator, context):
-        """Missing associated documentation comment in .proto file."""
+        """Обмениваться сообщениями в одном двунаправленном потоке.
+        """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
@@ -131,7 +138,8 @@ def add_DeliveryServiceServicer_to_server(servicer, server):
 
  # This class is part of an EXPERIMENTAL API.
 class DeliveryService(object):
-    """Missing associated documentation comment in .proto file."""
+    """Операции сервиса доставки.
+    """
 
     @staticmethod
     def AssignCourier(request,

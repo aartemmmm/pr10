@@ -84,7 +84,7 @@ def serve():
     rpc.add_DeliveryServiceServicer_to_server(DeliveryServicer(), server)
     server.add_insecure_port(settings.DELIVERY_GRPC_BIND)
     server.start()
-    print(f"Delivery gRPC Server running on {settings.DELIVERY_GRPC_BIND}", flush=True)
+    print(f"gRPC-сервис доставки запущен на {settings.DELIVERY_GRPC_BIND}", flush=True)
     try:
         server.wait_for_termination()
     except KeyboardInterrupt:

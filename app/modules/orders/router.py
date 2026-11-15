@@ -15,7 +15,7 @@ from app.modules.orders.service import OrderService
 router = APIRouter()
 
 
-@router.post("/create")
+@router.post("/create", summary="Создать заказ")
 def create_order(
     payload: OrderCreate,
     # Заказ может сделать только студент (повар и курьер - нет).
@@ -48,7 +48,7 @@ def create_order(
     return {"status": "success", "order_id": order_id}
 
 
-@router.get("/kitchen/orders", response_model=list[OrderResponse])
+@router.get("/kitchen/orders", response_model=list[OrderResponse], summary="Показать заказы кухни")
 def kitchen_orders(
     current_user=Depends(require_role("cook")),
     db: Session = Depends(get_db),
@@ -57,7 +57,7 @@ def kitchen_orders(
     return service.get_kitchen_orders()
 
 
-@router.post("/{order_id}/cancel")
+@router.post("/{order_id}/cancel", summary="Отменить заказ")
 def cancel_order(
     order_id: int,
     current_user=Depends(get_current_user),

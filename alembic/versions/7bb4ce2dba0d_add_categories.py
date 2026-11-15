@@ -1,8 +1,8 @@
-"""add categories
+"""Добавление категорий меню
 
-Revision ID: 7bb4ce2dba0d
-Revises: a737c7e7ee68
-Create Date: 2026-10-18 15:41:03.266115
+Идентификатор миграции: 7bb4ce2dba0d
+Предыдущая миграция: a737c7e7ee68
+Дата создания: 2026-10-18 15:41:03.266115
 
 """
 from typing import Sequence, Union
@@ -11,7 +11,7 @@ from alembic import op
 import sqlalchemy as sa
 
 
-# revision identifiers, used by Alembic.
+# Идентификаторы и зависимости миграции.
 revision: str = '7bb4ce2dba0d'
 down_revision: Union[str, None] = 'a737c7e7ee68'
 branch_labels: Union[str, Sequence[str], None] = None

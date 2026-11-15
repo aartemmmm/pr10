@@ -1,8 +1,8 @@
-"""add orders created_at
+"""Добавление времени создания заказа
 
-Revision ID: cd69256dbf7b
-Revises: 7bb4ce2dba0d
-Create Date: 2026-10-19 16:00:16.274897
+Идентификатор миграции: cd69256dbf7b
+Предыдущая миграция: 7bb4ce2dba0d
+Дата создания: 2026-10-19 16:00:16.274897
 
 """
 from typing import Sequence, Union
@@ -11,7 +11,7 @@ from alembic import op
 import sqlalchemy as sa
 
 
-# revision identifiers, used by Alembic.
+# Идентификаторы и зависимости миграции.
 revision: str = 'cd69256dbf7b'
 down_revision: Union[str, None] = '7bb4ce2dba0d'
 branch_labels: Union[str, Sequence[str], None] = None

@@ -1,5 +1,5 @@
 """
-Ограничение частоты запросов (rate limiting) на Redis.
+Ограничение частоты запросов через Redis.
 Счётчик в Redis общий для всех реплик приложения.
 """
 from fastapi import HTTPException, Request

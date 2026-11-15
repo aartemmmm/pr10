@@ -14,7 +14,7 @@ from app.modules.users.service import UserService
 router = APIRouter()
 
 
-@router.post("/register")
+@router.post("/register", summary="Зарегистрировать пользователя")
 def register_user(payload: UserCreate, db: Session = Depends(get_db)):
     # Формат email уже проверил Pydantic (EmailStr).
     # Техническая проверка формата телефона.
@@ -48,7 +48,7 @@ def register_user(payload: UserCreate, db: Session = Depends(get_db)):
     }
 
 
-@router.post("/{user_id}/topup")
+@router.post("/{user_id}/topup", summary="Пополнить баланс")
 def top_up_balance(
     user_id: int,
     amount: float,
@@ -80,7 +80,7 @@ def top_up_balance(
     return {"status": "success", "new_balance": new_balance}
 
 
-@router.patch("/{user_id}/role")
+@router.patch("/{user_id}/role", summary="Изменить роль пользователя")
 def change_user_role(
     user_id: int,
     payload: RoleUpdate,

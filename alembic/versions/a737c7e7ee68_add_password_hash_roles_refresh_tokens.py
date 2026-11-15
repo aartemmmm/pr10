@@ -1,8 +1,8 @@
-"""add password_hash, roles, refresh_tokens
+"""Хеши паролей, роли и токены обновления
 
-Revision ID: a737c7e7ee68
-Revises: 945d118d4bed
-Create Date: 2026-10-17 15:53:19.667721
+Идентификатор миграции: a737c7e7ee68
+Предыдущая миграция: 945d118d4bed
+Дата создания: 2026-10-17 15:53:19.667721
 
 """
 from typing import Sequence, Union
@@ -15,7 +15,7 @@ import sqlalchemy as sa
 from app.core.security import hash_password
 
 
-# revision identifiers, used by Alembic.
+# Идентификаторы и зависимости миграции.
 revision: str = 'a737c7e7ee68'
 down_revision: Union[str, None] = '945d118d4bed'
 branch_labels: Union[str, Sequence[str], None] = None

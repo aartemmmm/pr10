@@ -1,6 +1,6 @@
 """
 Unit-тесты слоя бизнес-логики (service.py).
-PostgreSQL не нужен: в сервисы передаются in-memory репозитории.
+В сервисы передаются репозитории, которые хранят данные в памяти.
 Запуск: python -m unittest discover tests -v
 """
 import unittest

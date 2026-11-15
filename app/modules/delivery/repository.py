@@ -84,7 +84,7 @@ class PostgresDeliveryRepository(DeliveryRepository):
         if order:
             self.db.add(order)
         self.db.add(delivery)
-        # Один commit на оба изменения, как было в MVP.
+        # Оба изменения сохраняются одной транзакцией.
         self.db.commit()
 
 

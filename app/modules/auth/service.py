@@ -42,7 +42,7 @@ class AuthService:
 
     def refresh(self, refresh_token: str) -> dict:
         """
-        Refresh Token rotation: по refresh-токену выдаёт новую пару токенов,
+        По токену обновления выдаёт новую пару токенов,
         а старый refresh-токен отзывает. Каждый refresh-токен - одноразовый.
         InvalidTokenError - токен невалиден, просрочен или уже использован.
         """

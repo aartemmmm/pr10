@@ -4,9 +4,11 @@
 Таблицы базы данных создаёт Alembic: alembic upgrade head.
 """
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 
 from app.core.config import settings
 from app.core.redis import check_redis_connection
@@ -20,7 +22,7 @@ from app.modules.delivery.router import router as delivery_router
 
 
 def warm_up_menu_cache():
-    """Прогрев кеша (cache warm-up): при старте кладём меню в Redis."""
+    """Загрузить меню в Redis при запуске приложения."""
     if not check_redis_connection():
         print("Redis недоступен, прогрев кеша меню пропущен")
         return
@@ -42,12 +44,21 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Sirius.Food API",
     lifespan=lifespan,
-    # Swagger раскрывает структуру API, поэтому он есть только при DEBUG=True.
-    # openapi.json тоже выключаем: по нему Swagger и строится.
-    docs_url="/docs" if settings.DEBUG else None,
+    docs_url=None,
     redoc_url=None,
     openapi_url="/openapi.json" if settings.DEBUG else None,
 )
+
+if settings.DEBUG:
+    docs_dir = Path(__file__).with_name("swagger")
+
+    @app.get("/docs", include_in_schema=False)
+    def swagger():
+        return FileResponse(docs_dir / "index.html", media_type="text/html")
+
+    @app.get("/docs/streaming.js", include_in_schema=False)
+    def swagger_streaming():
+        return FileResponse(docs_dir / "streaming.js", media_type="text/javascript")
 
 # CORS: браузер пустит к API только страницы с доменов из ALLOWED_ORIGINS.
 app.add_middleware(
@@ -59,10 +70,10 @@ app.add_middleware(
 )
 
 # Пути в auth-роутере уже начинаются с /auth (как в методичке), префикс не нужен.
-app.include_router(auth_router, tags=["auth"])
+app.include_router(auth_router, tags=["Авторизация"])
 
-app.include_router(users_router, prefix="/users", tags=["users"])
-app.include_router(menu_router, prefix="/menu", tags=["menu"])
-app.include_router(orders_router, prefix="/orders", tags=["orders"])
-app.include_router(delivery_router, prefix="/delivery", tags=["delivery"])
+app.include_router(users_router, prefix="/users", tags=["Пользователи"])
+app.include_router(menu_router, prefix="/menu", tags=["Меню"])
+app.include_router(orders_router, prefix="/orders", tags=["Заказы"])
+app.include_router(delivery_router, prefix="/delivery", tags=["Доставка"])
 

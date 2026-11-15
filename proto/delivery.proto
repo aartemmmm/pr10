@@ -2,11 +2,17 @@ syntax = "proto3";
 
 package delivery;
 
+// Операции сервиса доставки.
 service DeliveryService {
+  // Назначить курьера на оплаченный заказ.
   rpc AssignCourier(AssignCourierRequest) returns (AssignCourierResponse);
+  // Завершить доставку от имени назначенного курьера.
   rpc CompleteDelivery(CompleteDeliveryRequest) returns (CompleteDeliveryResponse);
+  // Найти доставку по её идентификатору или по идентификатору заказа.
   rpc GetDelivery(GetDeliveryRequest) returns (GetDeliveryResponse);
+  // Передать клиенту демонстрационные статусы доставки по очереди.
   rpc TrackDelivery(TrackDeliveryRequest) returns (stream DeliveryStatus);
+  // Обмениваться сообщениями в одном двунаправленном потоке.
   rpc ChatWithCourier(stream ChatMessage) returns (stream ChatMessage);
 }
 
