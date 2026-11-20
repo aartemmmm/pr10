@@ -60,10 +60,14 @@ if settings.DEBUG:
     def swagger_streaming():
         return FileResponse(docs_dir / "streaming.js", media_type="text/javascript")
 
-# CORS: браузер пустит к API только страницы с доменов из ALLOWED_ORIGINS.
+# В режиме разработки разрешаем браузеру запрашивать API с локальной витрины.
+allowed_origins = list(settings.ALLOWED_ORIGINS)
+if settings.DEBUG:
+    allowed_origins.extend(["http://localhost:3000", "http://127.0.0.1:3000"])
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.ALLOWED_ORIGINS,
+    allow_origins=allowed_origins,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH"],
     allow_headers=["Authorization", "Content-Type"],

@@ -40,15 +40,22 @@ def main() -> None:
             if name == "Суп":
                 soup_id = category.id
 
-        item = db.query(MenuItem).filter_by(name="Борщ").first()
-        if item is None:
-            item = MenuItem(name="Борщ")
-            db.add(item)
-        item.price = 100
-        item.is_available = True
-        item.category_id = soup_id
-        db.flush()
-        print(f"Борщ: item_id={item.id}, цена={item.price}")
+        for name, price in (
+            ("Борщ", 100),
+            ("Сырники", 150),
+            ("Куриный суп", 160),
+            ("Паста с томатами", 210),
+            ("Овощной салат", 130),
+            ("Гречка с грибами", 170),
+        ):
+            item = db.query(MenuItem).filter_by(name=name).first()
+            if item is None:
+                item = MenuItem(name=name, price=price, is_available=True)
+                if name in ("Борщ", "Куриный суп"):
+                    item.category_id = soup_id
+                db.add(item)
+                db.flush()
+            print(f"{item.name}: item_id={item.id}, цена={item.price}")
 
     with SessionLocal() as db:
         get_menu_repository(db).invalidate_cache()

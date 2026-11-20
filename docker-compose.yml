@@ -1,7 +1,7 @@
-name: lab-rpm-7
+name: lab-rpm-8
 
 x-app: &app
-  image: lab-rpm-7-app
+  image: lab-rpm-8-app
   build: .
   env_file: .env
   environment:
@@ -79,7 +79,7 @@ services:
     <<: *app
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${LAB8_API_PORT:-8000}:8000"
     depends_on:
       <<: *ready
       delivery:
