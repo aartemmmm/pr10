@@ -16,6 +16,7 @@ label{display:block;margin:18px 0}input,textarea,button{font:inherit;padding:10p
 </form>
 <p id="connection" role="status">Отключено</p>
 <p id="state" aria-live="polite"></p>
+<p id="details"></p>
 <pre id="history"></pre>
 <script>
 let socket, timer, retry = 1000, stopped = true;
@@ -33,6 +34,7 @@ function connect(){
     retry=1000;
     connection.textContent="Подключено";
     document.querySelector("#state").textContent=labels[value.status] + (value.delivery_status ? " · " + delivery[value.delivery_status] : "");
+    document.querySelector("#details").textContent="Заказ № "+value.order_id+" · доставка: "+(value.delivery_id ?? "ещё не назначена")+" · версия "+value.version;
     document.querySelector("#history").textContent=new Date().toLocaleTimeString()+" · версия "+value.version+" · "+value.updated_at+"\n"+document.querySelector("#history").textContent;
   };
   socket.onclose = event => {

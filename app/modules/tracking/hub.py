@@ -1,15 +1,15 @@
 """Одна подписка Pub/Sub на процесс и ограниченные очереди подключений."""
 import asyncio
 import json
-import logging
 from contextlib import suppress
 
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
 from app.core.config import settings
+from app.core.practice_logging import practice_logger
 
-logger = logging.getLogger(__name__)
+logger = practice_logger("tracking")
 
 
 class TrackingHub:
@@ -20,12 +20,15 @@ class TrackingHub:
     def add(self, order_id):
         queue = asyncio.Queue(maxsize=32)
         self.connections[queue] = order_id
+        logger.info("Подключение %s, заказ %s", id(queue), order_id)
         return queue
 
     def remove(self, queue):
-        self.connections.pop(queue, None)
+        order_id = self.connections.pop(queue, None)
+        logger.info("Отключение %s, заказ %s", id(queue), order_id)
 
     def dispatch(self, message):
+        recipients = 0
         for queue, order_id in tuple(self.connections.items()):
             if message.get("order_id", order_id) != order_id:
                 continue
@@ -36,6 +39,8 @@ class TrackingHub:
                 queue.put_nowait({"type": "resync"})
             else:
                 queue.put_nowait(message)
+            recipients += 1
+        logger.info("Рассылка заказа %s, версия %s, получателей %s", message.get("order_id", "все"), message.get("version", "снимок"), recipients)
 
     async def listen(self):
         async with Redis.from_url(settings.REDIS_URL) as client:
@@ -49,6 +54,7 @@ class TrackingHub:
                             if message and message["type"] == "subscribe":
                                 break
                         self.ready.set()
+                        logger.info("Подписка на Redis order_updates восстановлена")
                         self.dispatch({"type": "resync"})
                         async for message in pubsub.listen():
                             if message["type"] == "message":

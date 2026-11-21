@@ -6,11 +6,13 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 from jose import jwt
+from sqlalchemy import text
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
 
 from app.core.config import settings
 from app.core.jwt import ALGORITHM, create_access_token, create_refresh_token
+from app.core.order_updates import publisher
 from app.database import SessionLocal
 from app.models import Order, User
 from app.modules.search.repository import sync_menu
@@ -59,6 +61,7 @@ async def check():
         order_id = (await request("POST", "/orders/create", student, json={"item_id": item, "quantity": 1}))["order_id"]
 
         await rejected("wrong", order_id)
+        await rejected("", order_id)
         await rejected(create_refresh_token(user_id), order_id)
         await rejected(create_access_token(other), order_id)
         await rejected(student, 2147483647)
@@ -89,6 +92,24 @@ async def check():
             await socket.send(json.dumps({"token": student}))
             restored = await receive_state(socket, lambda s: s["type"] == "snapshot")
             assert restored["status"] == "delivered"
+            # Задержавшееся уведомление не должно откатить уже показанное состояние.
+            publisher.publish("order_updates", json.dumps({"order_id": order_id, "version": 0, "status": "processing"}))
+            try:
+                await asyncio.wait_for(socket.recv(), .3)
+            except asyncio.TimeoutError:
+                pass
+            else:
+                raise AssertionError("Старое сообщение не должно повторно менять статус")
+        short_token = jwt.encode({"sub": str(user_id), "type": "access", "exp": datetime.now(timezone.utc) + timedelta(seconds=3)}, settings.SECRET_KEY, algorithm=ALGORITHM)
+        async with connect(f"ws://api:8000/ws/orders/{order_id}") as socket:
+            await socket.send(json.dumps({"token": short_token}))
+            await receive_state(socket, lambda s: s["type"] == "snapshot")
+            try:
+                await asyncio.wait_for(socket.recv(), 5)
+            except ConnectionClosed as error:
+                assert error.code == 4403
+            else:
+                raise AssertionError("Истечение токена должно закрыть открытое соединение")
         print("Две реплики, оплата, назначение, Saga, завершение gRPC и восстановление снимка: пройдено", flush=True)
 
         for path in ("/search?min_price=300&max_price=100", "/search?page=500&size=50"):
@@ -111,6 +132,11 @@ async def check():
         await request("PATCH", f"/menu/items/{item}", cook, json={"description": None})
         await asyncio.to_thread(sync_menu)
         assert "description" in (await request("GET", "/search"))["items"][0]
+        with SessionLocal() as db:
+            assert db.execute(text("SELECT pg_try_advisory_xact_lock(840321)")).scalar()
+            assert await asyncio.to_thread(sync_menu) == "Синхронизация уже выполняется"
+            db.rollback()
+        assert (await asyncio.to_thread(sync_menu)).startswith("Проиндексировано блюд:")
         print("Поиск, морфология, опечатка, фильтры, фасеты, подсказки и очистка описания: пройдено", flush=True)
 
 

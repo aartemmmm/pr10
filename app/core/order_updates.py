@@ -1,15 +1,15 @@
 """Версии и уведомления после коммита во всех процессах приложения."""
 import json
-import logging
 from datetime import datetime
 
 import redis
-from sqlalchemy import event, select, update
+from sqlalchemy import event, update
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.practice_logging import practice_logger
 
-logger = logging.getLogger(__name__)
+logger = practice_logger("publisher")
 publisher = redis.Redis.from_url(
     settings.REDIS_URL, socket_connect_timeout=1, socket_timeout=1,
 )

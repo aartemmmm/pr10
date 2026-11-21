@@ -8,11 +8,13 @@ from fastapi.responses import FileResponse
 from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
+from app.core.practice_logging import practice_logger
 from app.database import SessionLocal
 from app.modules.tracking.repository import TrackingRepository
 from app.modules.tracking.service import TrackingDenied, TrackingService
 
 router = APIRouter()
+logger = practice_logger("websocket")
 
 
 def read_state(order_id, token=None, user_id=None):
@@ -76,6 +78,7 @@ async def track(websocket: WebSocket, order_id: int):
                 await asyncio.wait_for(websocket.send_json({"type": "ping"}), timeout=3)
                 waiting_until = time.monotonic() + settings.WS_PONG_TIMEOUT
     except TrackingDenied as error:
+        logger.info("Отказ в подписке: заказ %s, причина %s", order_id, error)
         await websocket.close(code=4403, reason=str(error))
     except (asyncio.TimeoutError, ValueError, TypeError, AttributeError):
         await websocket.close(code=4408, reason="Не удалось открыть подписку. Проверьте токен и Redis")

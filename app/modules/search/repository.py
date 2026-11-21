@@ -1,14 +1,13 @@
 """Индекс меню, запросы Elasticsearch и повторяемая синхронизация PostgreSQL."""
-import logging
-
 from elasticsearch import Elasticsearch, BadRequestError, helpers
 from sqlalchemy import select, text
 
 from app.core.config import settings
+from app.core.practice_logging import practice_logger
 from app.database import SessionLocal
 from app.models import Category, MenuItem
 
-logger = logging.getLogger(__name__)
+logger = practice_logger("search")
 INDEX = "menu"
 INDEX_SETTINGS = {
     "number_of_shards": 1,
@@ -113,31 +112,28 @@ def sync_menu():
     repository = SearchRepository()
     try:
         with SessionLocal() as db:
-            # Блокировка соединения исключает пересечение задачи Beat и ручного запуска.
-            locked = db.execute(text("SELECT pg_try_advisory_lock(840321)")).scalar()
+            # Блокировка транзакции освобождается и при ошибке SQL, и при закрытии сессии.
+            locked = db.execute(text("SELECT pg_try_advisory_xact_lock(840321)")).scalar()
             if not locked:
                 return "Синхронизация уже выполняется"
-            try:
-                repository.ensure_index()
-                rows = db.execute(
-                    select(MenuItem, Category.name).outerjoin(Category).order_by(MenuItem.id)
-                ).yield_per(500)
-                def documents():
-                    for item, category in rows:
-                        yield {
-                            "_index": INDEX, "_id": item.id,
-                            "_source": {
-                                "id": item.id, "name": item.name, "description": item.description,
-                                "category": category, "category_id": item.category_id,
-                                "price": item.price, "is_available": item.is_available,
-                                "updated_at": item.updated_at.isoformat(),
-                            },
-                        }
-                count, _ = helpers.bulk(repository.client, documents(), chunk_size=500)
-                repository.client.indices.refresh(index=INDEX)
-                logger.info("Меню синхронизировано, документов %s", count)
-                return f"Проиндексировано блюд: {count}"
-            finally:
-                db.execute(text("SELECT pg_advisory_unlock(840321)"))
+            repository.ensure_index()
+            rows = db.execute(
+                select(MenuItem, Category.name).outerjoin(Category).order_by(MenuItem.id)
+            ).yield_per(500)
+            def documents():
+                for item, category in rows:
+                    yield {
+                        "_index": INDEX, "_id": item.id,
+                        "_source": {
+                            "id": item.id, "name": item.name, "description": item.description,
+                            "category": category, "category_id": item.category_id,
+                            "price": item.price, "is_available": item.is_available,
+                            "updated_at": item.updated_at.isoformat(),
+                        },
+                    }
+            count, _ = helpers.bulk(repository.client, documents(), chunk_size=500)
+            repository.client.indices.refresh(index=INDEX)
+            logger.info("Меню синхронизировано, документов %s", count)
+            return f"Проиндексировано блюд: {count}"
     finally:
         repository.close()
