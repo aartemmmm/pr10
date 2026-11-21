@@ -1,0 +1,9 @@
+{
+  "connections": 100,
+  "received": 100,
+  "rss_before_kib": 117728,
+  "rss_connected_kib": 141024,
+  "median_ms": 67.59,
+  "p95_ms": 77.4,
+  "latency_start": "Перед HTTP-запросом к другой реплике"
+}

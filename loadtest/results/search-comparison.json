@@ -1,0 +1,50 @@
+{
+  "dataset": 3006,
+  "runs_per_query": 30,
+  "results": [
+    {
+      "query": "сырники",
+      "sql_like": {
+        "median_ms": 7.137,
+        "p95_ms": 7.249
+      },
+      "elasticsearch": {
+        "median_ms": 6.077,
+        "p95_ms": 7.146
+      }
+    },
+    {
+      "query": "суп",
+      "sql_like": {
+        "median_ms": 6.533,
+        "p95_ms": 6.608
+      },
+      "elasticsearch": {
+        "median_ms": 2.788,
+        "p95_ms": 4.854
+      }
+    },
+    {
+      "query": "грибы",
+      "sql_like": {
+        "median_ms": 8.194,
+        "p95_ms": 8.374
+      },
+      "elasticsearch": {
+        "median_ms": 2.564,
+        "p95_ms": 3.239
+      }
+    },
+    {
+      "query": "несуществующееблюдо",
+      "sql_like": {
+        "median_ms": 9.26,
+        "p95_ms": 9.323
+      },
+      "elasticsearch": {
+        "median_ms": 6.471,
+        "p95_ms": 9.223
+      }
+    }
+  ]
+}
