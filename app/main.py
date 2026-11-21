@@ -19,6 +19,9 @@ from app.modules.menu.router import router as menu_router
 from app.modules.menu.repository import get_menu_repository
 from app.modules.orders.router import router as orders_router
 from app.modules.delivery.router import router as delivery_router
+from app.modules.tracking.router import router as tracking_router
+from app.modules.tracking.hub import TrackingHub
+from app.modules.search.router import router as search_router
 
 
 def warm_up_menu_cache():
@@ -38,7 +41,12 @@ async def lifespan(app: FastAPI):
     # Код до yield выполняется при старте приложения, после yield - при остановке.
     # Это замена устаревшему @app.on_event("startup").
     warm_up_menu_cache()
-    yield
+    app.state.tracking = TrackingHub()
+    await app.state.tracking.start()
+    try:
+        yield
+    finally:
+        await app.state.tracking.stop()
 
 
 app = FastAPI(
@@ -77,3 +85,7 @@ app.include_router(menu_router, prefix="/menu", tags=["Меню"])
 app.include_router(orders_router, prefix="/orders", tags=["Заказы"])
 app.include_router(delivery_router, prefix="/delivery", tags=["Доставка"])
 
+
+app.include_router(tracking_router, tags=["Отслеживание"])
+
+app.include_router(search_router, tags=["Поиск по меню"])

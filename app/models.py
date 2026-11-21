@@ -3,7 +3,7 @@
 """
 from datetime import datetime
 
-from sqlalchemy import Column, Integer, String, Float, Boolean, ForeignKey, DateTime, JSON
+from sqlalchemy import Column, Integer, String, Float, Boolean, ForeignKey, DateTime, JSON, func
 from sqlalchemy.orm import relationship
 from app.database import Base
 
@@ -58,6 +58,8 @@ class MenuItem(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String, nullable=False)
+    description = Column(String, nullable=False, default="", server_default="")
+    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow, server_default=func.now())
     price = Column(Float, nullable=False)
     is_available = Column(Boolean, default=True)
     # Категория необязательна: у блюд, созданных до lab4, её нет.
@@ -75,6 +77,9 @@ class Order(Base):
     # Время создания (lab5, для статистики). Ставит SQLAlchemy при INSERT.
     # У заказов, созданных до lab5, его нет.
     created_at = Column(DateTime, default=datetime.now, nullable=True)
+
+    version = Column(Integer, nullable=False, default=0, server_default="0")
+    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow, server_default=func.now())
 
     user = relationship("User")
     item = relationship("MenuItem")
@@ -118,3 +123,8 @@ class OutboxEvent(Base):
     payload = Column(JSON, nullable=False)
     created_at = Column(DateTime, default=datetime.now, nullable=False)
     published = Column(Boolean, default=False, nullable=False, index=True)
+
+
+from app.core.order_updates import install_order_updates
+
+install_order_updates()

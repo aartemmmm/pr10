@@ -37,7 +37,7 @@ class MenuService:
         self.repository.invalidate_cache()
         return category_id
 
-    def create_item(self, name: str, price: float, category_id: int | None = None) -> int:
+    def create_item(self, name: str, price: float, category_id: int | None = None, description: str = "") -> int:
         """
         Добавление блюда в меню. Возвращает id блюда.
         ValueError - блюдо с таким названием уже есть.
@@ -50,7 +50,7 @@ class MenuService:
 
         # Новое блюдо сразу доступно для заказа.
         item_id = self.repository.save_item(
-            name=name, price=price, is_available=True, category_id=category_id
+            name=name, price=price, is_available=True, category_id=category_id, description=description
         )
         # Инвалидация кеша: меню изменилось
         self.repository.invalidate_cache()
@@ -63,6 +63,7 @@ class MenuService:
         price: float | None = None,
         is_available: bool | None = None,
         category_id: int | None = None,
+        description: str | None = None,
     ) -> int:
         """
         Изменение блюда: меняются только переданные поля (не None).
@@ -82,6 +83,9 @@ class MenuService:
             item.is_available = is_available
         if category_id is not None:
             item.category_id = category_id
+
+        if description is not None:
+            item.description = description
 
         self.repository.update_item(item)
         # Инвалидация кеша: меню изменилось

@@ -8,7 +8,7 @@ from app.core.config import settings
 
 # SQL-запросы печатаются в терминал только в режиме отладки:
 # в логах видны параметры запросов (хеши паролей, токенов).
-engine = create_engine(settings.DATABASE_URL, echo=settings.DEBUG)
+engine = create_engine(settings.DATABASE_URL, echo=settings.SQL_ECHO)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 

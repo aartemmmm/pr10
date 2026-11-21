@@ -1,14 +1,15 @@
-name: lab-rpm-7
+name: sirius-practice-bc
 
 x-app: &app
-  image: lab-rpm-7-app
+  image: sirius-practice-bc-app
   build: .
   env_file: .env
   environment:
-    DATABASE_URL: postgresql://sirius:sirius@db:5432/sirius_food
+    DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
     REDIS_URL: redis://redis:6379/0
     DELIVERY_GRPC_TARGET: delivery:50051
-    RABBITMQ_URL: amqp://sirius:sirius@rabbitmq:5672/
+    ELASTICSEARCH_URL: http://elasticsearch:9200
+    RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/
 
 x-ready: &ready
   migrate:
@@ -20,13 +21,13 @@ services:
   db:
     image: postgres:15
     environment:
-      POSTGRES_USER: sirius
-      POSTGRES_PASSWORD: sirius
-      POSTGRES_DB: sirius_food
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
     volumes:
       - pg_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "sirius", "-d", "sirius_food"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 2s
       timeout: 3s
       retries: 30
@@ -43,10 +44,10 @@ services:
     image: rabbitmq:3.13-management
     hostname: rabbitmq
     environment:
-      RABBITMQ_DEFAULT_USER: sirius
-      RABBITMQ_DEFAULT_PASS: sirius
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
     ports:
-      - "127.0.0.1:15672:15672"
+      - "127.0.0.1:${RABBITMQ_PORT:-15672}:15672"
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     healthcheck:
@@ -54,6 +55,46 @@ services:
       interval: 3s
       timeout: 5s
       retries: 30
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.6
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: "-Xms512m -Xmx512m"
+    mem_limit: 2g
+    ports:
+      - "127.0.0.1:${ELASTICSEARCH_PORT:-9200}:9200"
+    volumes:
+      - search_data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS 'localhost:9200/_cluster/health?wait_for_status=yellow'"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  search-index:
+    <<: *app
+    command: ["sh", "-c", "python -m scripts.seed_practice && python -m scripts.index_menu"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      elasticsearch:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  api-second:
+    <<: *app
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "127.0.0.1:${API_SECOND_PORT:-8001}:8000"
+    depends_on:
+      <<: *ready
+      search-index:
+        condition: service_completed_successfully
+      delivery:
+        condition: service_healthy
 
   migrate:
     <<: *app
@@ -65,8 +106,9 @@ services:
   delivery:
     <<: *app
     environment:
-      DATABASE_URL: postgresql://sirius:sirius@db:5432/sirius_food
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       DELIVERY_GRPC_BIND: "0.0.0.0:50051"
+      REDIS_URL: redis://redis:6379/0
     command: ["python", "delivery_server.py"]
     depends_on: *ready
     healthcheck:
@@ -79,9 +121,11 @@ services:
     <<: *app
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${API_PORT:-8000}:8000"
     depends_on:
       <<: *ready
+      search-index:
+        condition: service_completed_successfully
       delivery:
         condition: service_healthy
 
@@ -99,7 +143,7 @@ services:
     <<: *app
     command: ["celery", "-A", "app.core.celery_app", "flower", "--port=5555", "--persistent=True", "--db=/data/flower"]
     ports:
-      - "127.0.0.1:5555:5555"
+      - "127.0.0.1:${FLOWER_PORT:-5555}:5555"
     volumes:
       - flower_data:/data
     depends_on: *ready
@@ -144,3 +188,4 @@ volumes:
   pg_data:
   flower_data:
   rabbitmq_data:
+  search_data:

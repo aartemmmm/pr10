@@ -43,6 +43,7 @@ class MenuItemRecord:
     price: float
     is_available: bool
     category_id: int | None = None
+    description: str = ""
 
 
 @dataclass

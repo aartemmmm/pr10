@@ -14,6 +14,11 @@ class Settings(BaseSettings):
     RABBITMQ_URL: str = "amqp://sirius:sirius@localhost:5672/"
     DELIVERY_GRPC_TARGET: str = "127.0.0.1:50051"
     DELIVERY_GRPC_BIND: str = "127.0.0.1:50051"
+    ELASTICSEARCH_URL: str = "http://localhost:9200"
+    SEARCH_SYNC_SECONDS: int = 60
+    WS_PING_INTERVAL: float = 15
+    WS_PONG_TIMEOUT: float = 10
+    SQL_ECHO: bool = False
     DEBUG: bool = False
     ALLOWED_ORIGINS: list[str] = []
     # Какую реализацию репозиториев использовать (из lab2):

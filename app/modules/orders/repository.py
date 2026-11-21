@@ -94,7 +94,12 @@ class PostgresOrderRepository(OrderRepository):
         return self.db.query(Order).filter(Order.status == status).order_by(Order.id).all()
 
     def update_order(self, order) -> None:
-        self.db.add(order)
+        status = order.status
+        with self.db.no_autoflush:
+            stored = self.db.query(Order).filter_by(id=order.id).populate_existing().with_for_update().one()
+        if status == "cancelled" and stored.status != "processing":
+            raise ValueError("Отменить можно только неоплаченный заказ")
+        stored.status = status
         self.db.commit()
 
     def count_orders_by_day(self, day: date) -> int:
