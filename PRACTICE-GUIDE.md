@@ -281,29 +281,26 @@ docker compose exec -T api python - < loadtest/search_compare.py
 | Где выполнено на 9–10? | 100 WebSocket-соединений с задержкой и RSS, сравнительные замеры, boost и примеры качества, ADR выбора Elasticsearch/синхронизации. |
 | Как связаны два трека? | Один клиент сначала ищет блюдо, затем создаёт заказ и отслеживает его доставку. |
 
-## 9. Завершение и следующая работа
+## 9. Три работы в отдельных окнах VS Code
 
-Остановить практику с сохранением её данных:
+Ветки уже размещены в разных рабочих папках Git worktree. Переключать ветку в этих папках не требуется: каждая закреплена за своей работой.
 
-```bash
-docker compose down
-cp .env .local/practice-bc.env
-```
+| Работа | Папка | Swagger | Flower | RabbitMQ |
+| --- | --- | --- | --- | --- |
+| № 7 | `/Users/artemka/Documents/college/lab_rpm_7` | http://localhost:8007/docs | http://localhost:5557 | http://localhost:15677 |
+| Учебная практика B + C | `/Users/artemka/Documents/college/lab_rpm` | http://localhost:8000/docs и http://localhost:8001/docs | http://localhost:5555 | http://localhost:15672 |
+| № 8 | `/Users/artemka/Documents/college/lab_rpm_8` | http://localhost:8008/docs | http://localhost:5558 | http://localhost:15678 |
 
-Чтобы вернуться к № 7:
+Витрина № 8: http://localhost:3008/menu. Трекинг учебной практики: http://localhost:8000/tracking. Elasticsearch: http://localhost:9200.
 
-```bash
-git switch codex/lab7-defense
-cp .local/lab7.env .env
-docker compose up -d --build
-```
+В терминале нужного окна запускай `docker compose up -d --build`, останавливай `docker compose down`, проверяй `docker compose ps`. Команда действует на проект текущей папки. Базы, Redis, RabbitMQ и тома работ отдельные; создание заказа в № 7 не создаёт его в учебной практике или № 8.
 
-Чтобы снова открыть эту учебную практику после остановки другого стенда:
+Чтобы заново открыть окна из терминала, используй штатный исполняемый файл VS Code:
 
 ```bash
-git switch codex/practice-bc-ready
-cp .local/practice-bc.env .env
-docker compose up -d --build
+"/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" -n /Users/artemka/Documents/college/lab_rpm_7
+"/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" -n /Users/artemka/Documents/college/lab_rpm
+"/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" -n /Users/artemka/Documents/college/lab_rpm_8
 ```
 
-После сдачи учебной практики переходи к № 8: останови этот Compose, выполни `git switch codex/lab8-ready` и используй инструкцию той ветки. `docker compose down -v` для переключения не нужен: он удаляет данные текущего стенда.
+Закрытие окна редактора не останавливает контейнеры. Для освобождения ресурсов выполняй `docker compose down` в папке ненужной сейчас работы; `-v` для обычной остановки не требуется.

@@ -131,7 +131,7 @@ services:
 
   worker:
     <<: *app
-    command: ["celery", "-A", "app.core.celery_app", "worker", "-Q", "default", "-E", "--loglevel=info"]
+    command: ["celery", "-A", "app.core.celery_app", "worker", "-Q", "default", "-E", "--loglevel=info", "--concurrency=2"]
     depends_on: *ready
 
   beat:
