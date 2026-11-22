@@ -1,4 +1,11 @@
-"""Consumer'ы кухни, доставки и заказов. Локальные шаги Saga сохраняются с outbox."""
+"""Обработка событий кухни, доставки и возврата денег в практической № 7.
+
+Порядок вызовов: run_consumer → callback → process_message → save_event →
+process_kitchen / process_delivery / compensate_payment.
+process_message отвечает за JSON и подтверждение RabbitMQ, save_event —
+за транзакцию и защиту от повторов, три последние функции — за действия.
+Связь процессов образует Saga: OrderPaid → DeliveryFailed → OrderCancelled.
+"""
 import asyncio
 from uuid import UUID
 
@@ -13,24 +20,33 @@ from app.models import Delivery, KitchenOrder, Order, OutboxEvent, ProcessedEven
 
 
 class OrderEvent(BaseModel):
+    """Общие поля события: его UUID, ID заказа и ID владельца.
+
+    Pydantic проверяет входящие данные до изменения БД. strict=True запрещает
+    подменять целочисленный ID строкой, а gt=0 требует положительное значение.
+    """
     event_id: UUID
     order_id: int = Field(strict=True, gt=0)
     customer_id: int = Field(strict=True, gt=0)
 
 
 class OrderPaid(OrderEvent):
+    """Проверенный факт оплаты с конечной неотрицательной суммой списания."""
     amount: float = Field(ge=0, allow_inf_nan=False)
 
 
 class DeliveryFailed(OrderEvent):
+    """Отказ доставки: ссылка на событие оплаты и причина компенсации."""
     payment_event_id: UUID
     reason: str
 
 
 class OrderCancelled(OrderEvent):
+    """Факт отмены заказа с причиной, которую может обработать кухня."""
     reason: str
 
 
+# По routing key выбираем схему, которой проверяется JSON сообщения.
 EVENT_SCHEMAS = {
     "order.paid": OrderPaid,
     "delivery.failed": DeliveryFailed,
@@ -39,11 +55,20 @@ EVENT_SCHEMAS = {
 
 
 def process_kitchen(db, order, routing_key: str) -> str:
+    """Принять оплату или отмену и вернуть понятную строку для лога кухни.
+
+    db — сессия текущей транзакции, order — уже заблокированный заказ.
+    Запись kitchen_orders создаётся или обновляется здесь; коммит выполнит
+    вызывающая save_event вместе с отметкой об обработке события.
+    """
+    # Проверяем и событие, и актуальный заказ: поздняя оплата не возродит отмену.
     cancelled = routing_key == "order.cancelled" or order.status == "cancelled"
     statement = insert(KitchenOrder).values(
         order_id=order.id, status="cancelled" if cancelled else "pending",
     )
     if cancelled:
+        # Отмена может прийти раньше оплаты: создаём отменённую запись либо
+        # обновляем существующую. ON CONFLICT работает по уникальному order_id.
         statement = statement.on_conflict_do_update(
             index_elements=["order_id"], set_={"status": "cancelled"},
         )
@@ -55,6 +80,12 @@ def process_kitchen(db, order, routing_key: str) -> str:
 
 
 def process_delivery(db, order, payload: OrderPaid) -> str:
+    """По OrderPaid назначить курьера либо сохранить DeliveryFailed в outbox.
+
+    payload содержит проверенные поля оплаты. Функция меняет данные в db
+    и возвращает строку для лога [Delivery]; общий коммит делает save_event.
+    Отказ доставки здесь ещё не возвращает деньги — это следующий шаг Saga.
+    """
     if order.status != "paid":
         return f"Заказ {order.id} уже не ожидает доставки"
     delivery = db.query(Delivery).filter_by(order_id=order.id).first()
@@ -64,44 +95,68 @@ def process_delivery(db, order, payload: OrderPaid) -> str:
         delivery = Delivery(order_id=order.id)
         db.add(delivery)
 
+    # EXISTS проверяет активную доставку для рассматриваемого пользователя.
+    # ~busy ниже означает «у этого курьера нет доставки in_progress».
     busy = exists().where(Delivery.courier_id == User.id, Delivery.status == "in_progress")
     courier = (
         db.query(User).join(Role)
         .filter(Role.name == "courier", User.is_blocked.is_(False), ~busy)
         .order_by(User.id)
+        # Блокируем выбранного курьера до коммита: другая транзакция пропустит
+        # занятую блокировкой строку и не назначит его одновременно нашему заказу.
         .with_for_update(of=User, skip_locked=True)
         .first()
     )
     if courier is not None:
+        # Здесь меняется статус доставки. Статус самого заказа остаётся paid.
         delivery.courier_id = courier.id
         delivery.status = "in_progress"
         return f"Заказ {order.id}: назначен курьер {courier.id}"
 
     delivery.status = "failed"
+    # Сообщение об отказе сохраняется в той же транзакции, что статус failed.
+    # В RabbitMQ его позднее отправит outbox_worker; получит orders-consumer.
     event = delivery_failed(order.id, order.user_id, str(payload.event_id), "Свободный курьер не найден")
     db.add(OutboxEvent(id=event["event_id"], routing_key="delivery.failed", payload=event))
     return f"Заказ {order.id}: курьер не найден, сохранён DeliveryFailed"
 
 
 def compensate_payment(db, order, payload: DeliveryFailed) -> str:
+    """Компенсировать оплату: вернуть сумму, отменить заказ и сохранить отмену.
+
+    Это новая транзакция обработки DeliveryFailed, а не откат старой оплаты.
+    После коммита outbox отправит OrderCancelled, чтобы кухня узнала об отмене.
+    Возвращаемая строка видна в логах orders-consumer с префиксом [Orders].
+    """
     # Статус под блокировкой защищает и от нового event_id для той же неудачи.
     if order.status != "paid":
         return f"Компенсация для заказа {order.id} не требуется: {order.status}"
+    # Сумме из произвольного события отказа не доверяем: читаем исходную оплату
+    # по payment_event_id и проверяем, что она относится к тому же заказу.
     payment = db.get(OutboxEvent, str(payload.payment_event_id))
     if payment is None or payment.routing_key != "order.paid":
         raise ValueError("Исходное событие оплаты не найдено")
     paid = OrderPaid.model_validate(payment.payload)
     if paid.order_id != order.id or paid.customer_id != order.user_id:
         raise ValueError("Событие оплаты относится к другому заказу")
+    # Блокировка пользователя предотвращает потерю параллельного изменения баланса.
+    # populate_existing перечитывает данные, даже если объект уже был в сессии.
     user = db.query(User).filter_by(id=order.user_id).populate_existing().with_for_update().one()
     user.balance += paid.amount
     order.status = "cancelled"
+    # Баланс, отмена, новое событие и отметка processed_events фиксируются вместе.
     event = order_cancelled(order.id, order.user_id, payload.reason)
     db.add(OutboxEvent(id=event["event_id"], routing_key="order.cancelled", payload=event))
     return f"Заказ {order.id} отменён, возврат {paid.amount} пользователю {user.id}"
 
 
 def save_event(payload: OrderEvent, consumer: str, routing_key: str) -> str | None:
+    """Обработать событие одной транзакцией с защитой от повторного результата.
+
+    consumer — kitchen, delivery или orders; routing_key — тип события.
+    Вернуть строку результата либо None, если этот consumer уже обработал event_id.
+    Ошибка внутри with откатывает и бизнес-изменения, и новую отметку повтора.
+    """
     with SessionLocal.begin() as db:
         # PK (consumer, id) защищает и от двух одновременных копий события.
         event_id = db.execute(
@@ -111,7 +166,11 @@ def save_event(payload: OrderEvent, consumer: str, routing_key: str) -> str | No
             .returning(ProcessedEvent.id)
         ).scalar_one_or_none()
         if event_id is None:
+            # Та же оплата имеет отдельную отметку у кухни и у доставки.
+            # Повтор для одного из них не запрещает первичную обработку другому.
             return None
+        # Все шаги для одного заказа последовательно работают с его строкой.
+        # Это важно для однократной компенсации и проверки актуального статуса.
         order = db.query(Order).filter_by(id=payload.order_id).with_for_update().first()
         if order is None or order.user_id != payload.customer_id:
             raise ValueError("В событии указан неизвестный заказ или неверный владелец")
@@ -121,16 +180,26 @@ def save_event(payload: OrderEvent, consumer: str, routing_key: str) -> str | No
             result = process_delivery(db, order, payload)
         else:
             result = compensate_payment(db, order, payload)
+    # До возврата из функции with уже выполнил commit. Теперь можно подтверждать
+    # RabbitMQ обработку; при падении до ACK повтор будет распознан по отметке.
     return result
 
 
 async def process_message(message, consumer: str) -> None:
+    """Принять одно сообщение RabbitMQ, проверить его и подтвердить результат.
+
+    Успешный выход из message.process отправляет ACK. Исключение внутри него
+    отклоняет сообщение без requeue, а настройки очереди переводят его в DLQ.
+    Наружный except выводит причину и позволяет процессу принимать другие события.
+    """
     try:
         # При ошибке reject без requeue: одна попытка, затем DLQ.
         # ACK отправляется только после успешного коммита БД.
         async with message.process(requeue=False):
             if message.routing_key not in BINDINGS[consumer]:
                 raise ValueError("Неподходящий тип события для consumer")
+            # В body находятся байты JSON. Здесь проверяются и синтаксис JSON,
+            # и UUID, ID, сумма: например not-json будет отклонён до работы с БД.
             payload = EVENT_SCHEMAS[message.routing_key].model_validate_json(message.body)
             result = save_event(payload, consumer, message.routing_key)
             if result is None:
@@ -141,16 +210,24 @@ async def process_message(message, consumer: str) -> None:
 
 
 async def run_consumer(consumer: str) -> None:
+    """Подключить один обработчик к его очереди и оставить процесс работающим.
+
+    Например, consumer='kitchen' читает kitchen_queue. Эту общую функцию
+    запускают отдельные Docker-сервисы кухни, доставки и компенсации оплаты.
+    """
     connection = await get_connection()
     async with connection:
         channel = await connection.channel()
+        # Не выдавать этому потребителю более 10 ещё не подтверждённых сообщений.
         await channel.set_qos(prefetch_count=10)
         await declare_topology(channel)
         queue = await channel.get_queue(f"{consumer}_queue")
 
         async def callback(message):
+            """Передать доставленное RabbitMQ сообщение общему обработчику."""
             await process_message(message, consumer)
 
         await queue.consume(callback)
         print(f"[{consumer.title()}] Ждём события: {', '.join(BINDINGS[consumer])}...", flush=True)
+        # Незавершённый Future удерживает процесс: сообщения приходят в callback.
         await asyncio.Future()

@@ -98,7 +98,11 @@ class Delivery(Base):
 
 
 class KitchenOrder(Base):
-    """Заказ, который кухня получила через RabbitMQ."""
+    """Результат получения событий кухней: pending после оплаты, cancelled после отмены.
+
+    Это отдельная запись кухни, а не статус самого заказа из таблицы orders.
+    Уникальный order_id не позволяет завести две кухонные записи одного заказа.
+    """
     __tablename__ = "kitchen_orders"
 
     id = Column(Integer, primary_key=True)
@@ -107,7 +111,12 @@ class KitchenOrder(Base):
 
 
 class ProcessedEvent(Base):
-    """У каждого consumer свой список обработанных событий."""
+    """Отметки успешно обработанных событий для идемпотентности потребителей.
+
+    Пара (consumer, id) — составной первичный ключ. Одно событие оплаты может
+    быть отмечено и кухней, и доставкой, но дважды одним consumer — уже нет.
+    Отметка сохраняется одной транзакцией с результатом обработки.
+    """
     __tablename__ = "processed_events"
 
     consumer = Column(String(50), primary_key=True)
@@ -115,13 +124,21 @@ class ProcessedEvent(Base):
 
 
 class OutboxEvent(Base):
-    """Событие сохраняется вместе с локальным шагом, публикуется отдельным воркером."""
+    """Событие для отправки брокеру, сохранённое вместе с оплатой или шагом Saga.
+
+    Таблица принадлежит PostgreSQL. Одноимённый Docker-сервис outbox читает её
+    и отправляет записи в RabbitMQ; это две части механизма Transactional Outbox.
+    """
     __tablename__ = "outbox"
 
+    # ID совпадает с event_id внутри события и сохраняется при повторе отправки.
     id = Column(String(36), primary_key=True)
+    # По этому ключу обменник выбирает очереди: например order.paid.
     routing_key = Column(String(100), nullable=False)
+    # Полное тело события: именно этот JSON копируется в RabbitMQ при проверке повтора.
     payload = Column(JSON, nullable=False)
     created_at = Column(DateTime, default=datetime.now, nullable=False)
+    # True означает подтверждённую отправку брокеру, а не завершение всех consumers.
     published = Column(Boolean, default=False, nullable=False, index=True)
 
 

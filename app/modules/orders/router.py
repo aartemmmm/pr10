@@ -22,6 +22,11 @@ def create_order(
     current_user=Depends(require_role("student")),
     db: Session = Depends(get_db),
 ):
+    """Принять запрос студента на создание ещё неоплаченного заказа.
+
+    Проверка роли выполняется Depends(require_role). Сервис получает user_id
+    из JWT, создаёт processing и возвращает ID для следующего запроса оплаты.
+    """
     # Техническая валидация параметров запроса.
     if payload.quantity <= 0:
         raise HTTPException(
@@ -53,6 +58,7 @@ def kitchen_orders(
     current_user=Depends(require_role("cook")),
     db: Session = Depends(get_db),
 ):
+    """Показать повару оплаченные заказы; чтение само не обрабатывает события."""
     service = OrderService(get_order_repository(db))
     return service.get_kitchen_orders()
 
@@ -63,6 +69,11 @@ def cancel_order(
     current_user=Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    """Отменить собственный неоплаченный заказ через бизнес-сервис.
+
+    Исключения сервиса переводятся в HTTP-ответы: 404 — нет заказа,
+    403 — чужой заказ, 400 — недопустимое состояние.
+    """
     service = OrderService(get_order_repository(db))
     try:
         service.cancel_order(order_id, current_user)
@@ -81,7 +92,11 @@ def pay_order(
     current_user=Depends(require_role("student")),
     db: Session = Depends(get_db),
 ):
-    """Списывает стоимость с баланса владельца и сохраняет событие оплаты в PostgreSQL."""
+    """Оплатить свой заказ: списать баланс, сохранить paid и событие в outbox.
+
+    Успешный ответ подтверждает транзакцию PostgreSQL. Обработку кухни и
+    доставки показывают их логи: она запускается через RabbitMQ после оплаты.
+    """
     service = OrderService(get_order_repository(db))
     try:
         return service.pay_order(order_id, current_user)
