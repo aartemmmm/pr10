@@ -46,7 +46,7 @@ services:
       RABBITMQ_DEFAULT_USER: sirius
       RABBITMQ_DEFAULT_PASS: sirius
     ports:
-      - "127.0.0.1:15672:15672"
+      - "127.0.0.1:${RABBITMQ_PORT:-15678}:15672"
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     healthcheck:
@@ -79,15 +79,47 @@ services:
     <<: *app
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
     ports:
-      - "127.0.0.1:${LAB8_API_PORT:-8000}:8000"
+      - "127.0.0.1:${LAB8_API_PORT:-8008}:8000"
     depends_on:
       <<: *ready
       delivery:
         condition: service_healthy
 
+  demo-data:
+    <<: *app
+    command: ["python", "-m", "scripts.seed_demo"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    image: lab-rpm-8-frontend
+    environment:
+      API_URL: http://api:8000
+      NEXT_PUBLIC_API_URL: http://localhost:${LAB8_API_PORT:-8008}
+      NEXT_PUBLIC_SITE_URL: http://localhost:${FRONTEND_PORT:-3008}
+      NEXT_TELEMETRY_DISABLED: "1"
+      NODE_OPTIONS: --max-old-space-size=2048
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3008}:3000"
+    depends_on:
+      api:
+        condition: service_started
+      demo-data:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/menu').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      start_period: 120s
+      retries: 60
+
   worker:
     <<: *app
-    command: ["celery", "-A", "app.core.celery_app", "worker", "-Q", "default", "-E", "--loglevel=info"]
+    command: ["celery", "-A", "app.core.celery_app", "worker", "-Q", "default", "-E", "--loglevel=info", "--concurrency=2"]
     depends_on: *ready
 
   beat:
@@ -99,7 +131,7 @@ services:
     <<: *app
     command: ["celery", "-A", "app.core.celery_app", "flower", "--port=5555", "--persistent=True", "--db=/data/flower"]
     ports:
-      - "127.0.0.1:5555:5555"
+      - "127.0.0.1:${FLOWER_PORT:-5558}:5555"
     volumes:
       - flower_data:/data
     depends_on: *ready

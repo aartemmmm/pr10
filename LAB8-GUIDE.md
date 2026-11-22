@@ -1,35 +1,41 @@
 # Практическая № 8. Запуск и защита
 
+Рабочая папка: `/Users/artemka/Documents/college/lab_rpm_8`. Открой терминал именно этого окна VS Code. Эта работа запускается одновременно с остальными: её порты и тома отдельные.
+
+
 ## Запуск
 
-В корне репозитория подготовь `.env` из `.env.example`, если его ещё нет. Задай свой `SECRET_KEY`. Для демо нужны `DEBUG=True` и работающий OrbStack. В этой версии Compose использует проект `lab-rpm-8` с отдельными томами.
+Открой OrbStack и выполни в терминале этого окна:
 
 ```bash
-test -f .env || cp .env.example .env
-docker compose up --build -d --wait api
-docker compose exec -T api python -m scripts.seed_demo
+cd /Users/artemka/Documents/college/lab_rpm_8
+docker compose up -d --build
+docker compose ps -a
 ```
 
-Если порт 8000 занят другой работой, задай `LAB8_API_PORT=18000` перед командой запуска API и укажи порт 18000 в обоих адресах API в `frontend/.env.local`.
+Настройки `.env` уже подготовлены. При первом запуске на другом компьютере скопируй `.env.example` в `.env` и задай свой SECRET_KEY. Compose применяет миграции, запускает `demo-data` и собирает production-витрину внутри контейнера. При первом запуске сборка Next.js занимает время: смотри `docker compose logs -f frontend`. Готовность — сообщение Ready и статус healthy у frontend. Ручной запуск npm на macOS для обычной сдачи не требуется.
 
-```bash
-cd frontend
-npm ci
-test -f .env.local || cp .env.example .env.local
-npm run dev
-```
+| Сервис | Адрес |
+| --- | --- |
+| Витрина SSR | http://localhost:3008/menu |
+| Сравнение CSR | http://localhost:3008/menu-csr |
+| Swagger № 8 | http://localhost:8008/docs |
+| Flower № 8 | http://localhost:5558 |
+| RabbitMQ № 8 | http://localhost:15678 |
 
-Открой [витрину](http://localhost:3000/menu) и [Swagger](http://127.0.0.1:8000/docs). Витрина доступна без входа. Для демонстрации изменения цены в Swagger есть повар `cook@example.com` с паролем `cook1234`. Вызови «Войти и получить токены», скопируй `access_token` в **Authorize**.
+Сервер Next.js внутри Docker использует `API_URL=http://api:8000`. Браузер использует `NEXT_PUBLIC_API_URL=http://localhost:8008`. Это два адреса одного API для разных сетевых окружений. Разрешённый origin браузера задан в `.env` как http://localhost:3008.
+
+После изменения фронтенда выполни `docker compose up -d --build frontend`. Обычная остановка только этой работы: `docker compose down`, данные сохраняются. Остальные две работы продолжают работать.
 
 ## Что показать
 
 | Шаг | Действие | Ожидаемый результат |
 | --- | --- | --- |
 | 1. Меню и карточка | Открой `/menu`, затем нажми название блюда. На обеих страницах выбери «Посмотреть исходный код страницы» и найди название. | В HTML списка есть карточки. В HTML `/menu/1` есть название и цена. Если у борща другой ID, возьми его из ответа API. |
-| 2. Неизвестное блюдо | Открой `/menu/999999`. Проверь HTTP-код через Network или `curl -s -o /dev/null -w '%{http_code}\\n' http://localhost:3000/menu/999999`. | Страница «Блюдо не найдено», код 404. |
+| 2. Неизвестное блюдо | Открой `/menu/999999`. Проверь HTTP-код через Network или `curl -s -o /dev/null -w '%{http_code}\\n' http://localhost:3008/menu/999999`. | Страница «Блюдо не найдено», код 404. |
 | 3. Ошибка и повтор | В отдельном терминале из корня выполни `docker compose stop api`. В режиме разработки открой карточку с действительным ID. Выполни `docker compose start api`, дождись ответа `GET /menu/items` и нажми «Попробовать снова». | Появится сообщение об ошибке. После повторного запроса вернётся карточка. |
 | 4. SEO | Открой исходный код карточки, найди `<title>`, `name="description"` и `property="og:title"`. | Название конкретного блюда попадает в заголовок и в Open Graph. |
-| 5. ISR | Останови dev-сервер. В `frontend/` выполни `npm run build && npm start` при работающем API. Сразу открой `/menu`, затем поваром измени цену через `PATCH /menu/items/{item_id}`. | REST API сразу отдаёт новую цену. HTML списка обновится после истечения 60 секунд и запроса, запускающего пересборку. После неё обнови страницу ещё раз. |
+| 5. ISR | Останови dev-сервер. Контейнер frontend уже запускает production-сервер Next.js. Сразу открой `/menu`, затем поваром измени цену через `PATCH /menu/items/{item_id}`. | REST API сразу отдаёт новую цену. HTML списка обновится после истечения 60 секунд и запроса, запускающего пересборку. После неё обнови страницу ещё раз. |
 | 6. CSR | Открой `/menu-csr` и исходный HTML. В Chrome DevTools открой **Network**, включи **Disable cache** и обнови страницу. | В исходном HTML карточек нет. В Network виден запрос браузера `GET /menu/items`, после него появляются карточки. На `/menu` этот запрос делает сервер Next.js. |
 
 Чтобы показать скелеты, в режиме разработки приостанови API командой `docker compose pause api`, обнови `/menu` без кеша браузера и покажи «Загружаем меню…». Затем выполни `docker compose unpause api`.

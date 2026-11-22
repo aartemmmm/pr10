@@ -10,8 +10,8 @@
 
 set -u
 
-FRONT="${FRONT_URL:-http://localhost:3000}"
-API="${API_URL:-http://127.0.0.1:8000}"
+FRONT="${FRONT_URL:-http://localhost:3008}"
+API="${API_URL:-http://127.0.0.1:8008}"
 
 pass=0
 fail=0
