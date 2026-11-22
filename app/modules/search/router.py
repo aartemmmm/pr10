@@ -15,6 +15,11 @@ logger = logging.getLogger(__name__)
 
 @contextmanager
 def search_service():
+    """Открыть клиент поиска, перевести ошибки в HTTP-ответы и закрыть соединения.
+
+    Ошибка параметров сервиса даёт 400. Недоступный Elasticsearch даёт 503,
+    чтобы клиент получил понятный ответ вместо необработанного исключения.
+    """
     repository = SearchRepository()
     try:
         yield SearchService(repository)
@@ -43,5 +48,6 @@ def search(
 
 @router.get("/search/suggest", summary="Получить подсказки по началу названия")
 def suggest(q: str = Query("", max_length=100, description="Начало одного или нескольких слов")):
+    """Публичная ручка подсказок; авторизация не требуется, как и для меню."""
     with search_service() as service:
         return service.suggest(q)

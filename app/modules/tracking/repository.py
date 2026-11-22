@@ -5,13 +5,22 @@ from app.models import Delivery, Order, User
 
 
 class TrackingRepository:
+    """Читать пользователя и согласованные поля заказа с его последней доставкой."""
     def __init__(self, db):
+        """Использовать сессию текущего короткого обращения к БД."""
         self.db = db
 
     def get_user(self, user_id):
+        """Найти пользователя для проверки существования и блокировки."""
         return self.db.get(User, user_id)
 
     def snapshot(self, order_id):
+        """Вернуть словарь текущего состояния либо None, если заказа нет.
+
+        Подзапрос выбирает последнюю доставку. LEFT JOIN сохраняет заказ
+        в ответе и до назначения: delivery_id и delivery_status будут null.
+        Один SELECT читает статусы и версию из одного снимка запроса к БД.
+        """
         latest = select(Delivery.id).where(Delivery.order_id == Order.id).order_by(
             Delivery.id.desc()
         ).limit(1).correlate(Order).scalar_subquery()

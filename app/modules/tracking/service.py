@@ -5,14 +5,22 @@ from app.core.jwt import decode_token
 
 
 class TrackingDenied(Exception):
+    """Сообщить роутеру, что подписка запрещена; он закроет WebSocket с 4403."""
     pass
 
 
 class TrackingService:
+    """Проверки JWT, блокировки и принадлежности заказа без деталей WebSocket."""
     def __init__(self, repository):
+        """Принять репозиторий для чтения пользователя и состояния заказа."""
         self.repository = repository
 
     def authenticate(self, token, order_id):
+        """Проверить access-JWT и вернуть ID владельца, срок токена и первый снимок.
+
+        Refresh-токен не открывает подписку. decode_token проверяет подпись
+        и срок, snapshot дополнительно проверяет принадлежность заказа.
+        """
         try:
             claims = decode_token(token)
             if claims.get("type") != "access":
@@ -28,6 +36,7 @@ class TrackingService:
         return user_id, expiry, snapshot
 
     def snapshot(self, order_id, user_id):
+        """Прочитать состояние, повторно проверив владельца и блокировку пользователя."""
         user = self.repository.get_user(user_id)
         snapshot = self.repository.snapshot(order_id)
         if user is None or user.is_blocked or snapshot is None or snapshot["customer_id"] != user_id:

@@ -9,6 +9,8 @@ from app.models import Category, MenuItem
 
 logger = practice_logger("search")
 INDEX = "menu"
+# Настройки обработки слов при индексации. edge_ngram разбивает начало слова
+# на префиксы: «сырники» → «с», «сы», «сыр» ... для автодополнения.
 INDEX_SETTINGS = {
     "number_of_shards": 1,
     "number_of_replicas": 0,
@@ -24,6 +26,8 @@ INDEX_SETTINGS = {
         }},
     },
 }
+# Маппинг задаёт типы полей. name используется сразу в трёх представлениях:
+# русский текст, полное точное название и префиксы для подсказок.
 PROPERTIES = {
     "id": {"type": "integer"},
     "name": {"type": "text", "analyzer": "russian", "fields": {
@@ -40,13 +44,21 @@ PROPERTIES = {
 
 
 class SearchRepository:
+    """Весь доступ к Elasticsearch: индекс, полнотекстовый запрос и подсказки."""
     def __init__(self):
+        """Создать клиент с ожиданием до 3 секунд на обращение и без повторов запроса."""
         self.client = Elasticsearch(settings.ELASTICSEARCH_URL, request_timeout=3, max_retries=0)
 
     def close(self):
+        """Закрыть соединения клиента после запроса или прохода индексации."""
         self.client.close()
 
     def ensure_index(self):
+        """Создать menu с нужным маппингом, если индекс ещё не существует.
+
+        Если его одновременно создал другой процесс, это допустимый результат.
+        Существующий индекс повторно не очищается.
+        """
         if not self.client.indices.exists(index=INDEX):
             try:
                 self.client.indices.create(index=INDEX, settings=INDEX_SETTINGS, mappings={"properties": PROPERTIES})
@@ -55,6 +67,11 @@ class SearchRepository:
                     raise
 
     def search(self, q, category, minimum, maximum, page, size):
+        """Запросить страницу блюд, общее число и фасеты одним обращением к ES.
+
+        q ищется по названию и описанию. Категория и цена только отбирают
+        документы, а текст определяет их релевантность — порядок по _score.
+        """
         filters = []
         if category:
             filters.append({"term": {"category": category.casefold()}})
@@ -67,6 +84,8 @@ class SearchRepository:
             filters.append({"range": {"price": price}})
         must = {"match_all": {}}
         if q:
+            # Точное название усиливаем в 30 раз, фразу — в 10, название
+            # в общем текстовом поиске — в 4. AUTO допускает некоторые опечатки.
             must = {"bool": {"should": [
                 {"term": {"name.exact": {"value": q.casefold(), "boost": 30}}},
                 {"match_phrase": {"name": {"query": q, "boost": 10}}},
@@ -79,6 +98,8 @@ class SearchRepository:
             from_=(page - 1) * size, size=size, track_total_hits=True,
             sort=[{"_score": "desc"}, {"id": "asc"}],
             aggs={
+                # Агрегации считают категории и цены всей отфильтрованной
+                # выборки, независимо от числа элементов текущей страницы.
                 "categories": {"terms": {"field": "category", "size": 100}},
                 "prices": {"range": {"field": "price", "ranges": [
                     {"key": "до 150", "to": 150},
@@ -97,6 +118,11 @@ class SearchRepository:
         }
 
     def suggest(self, q):
+        """Вернуть до 10 уникальных названий по префиксам, для пустого ввода — [].
+
+        Агрегация name.exact возвращает полные названия в нижнем регистре.
+        operator=and требует совпадения всех введённых слов запроса.
+        """
         if not q:
             return []
         result = self.client.search(
@@ -108,7 +134,12 @@ class SearchRepository:
 
 
 def sync_menu():
-    """Полный проход под блокировкой БД. Повтор безопасен по ID документов."""
+    """Перенести всё меню PostgreSQL в Elasticsearch и вернуть число документов.
+
+    Вызывается первичной командой и фоновой задачей Beat. Документ имеет ID
+    блюда, поэтому повтор обновляет его вместо создания дубликата. advisory
+    lock не позволяет двум проходам наложиться; данные отправляются по 500.
+    """
     repository = SearchRepository()
     try:
         with SessionLocal() as db:
@@ -121,6 +152,7 @@ def sync_menu():
                 select(MenuItem, Category.name).outerjoin(Category).order_by(MenuItem.id)
             ).yield_per(500)
             def documents():
+                """Преобразовывать строки БД в документы постепенно, без полной копии в памяти."""
                 for item, category in rows:
                     yield {
                         "_index": INDEX, "_id": item.id,
@@ -132,6 +164,7 @@ def sync_menu():
                         },
                     }
             count, _ = helpers.bulk(repository.client, documents(), chunk_size=500)
+            # После refresh завершённый проход сразу виден поисковым запросам.
             repository.client.indices.refresh(index=INDEX)
             logger.info("Меню синхронизировано, документов %s", count)
             return f"Проиндексировано блюд: {count}"

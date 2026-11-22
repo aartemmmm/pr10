@@ -16,11 +16,19 @@ publisher = redis.Redis.from_url(
 
 
 def install_order_updates():
+    """Подключить обработчики сессии SQLAlchemy во всех процессах проекта.
+
+    models.py вызывает эту функцию при импорте моделей. Поэтому изменения
+    из FastAPI, gRPC и RabbitMQ-потребителей проходят через один механизм:
+    собрать ID → увеличить версию в транзакции → после commit уведомить Redis.
+    Прямой SQL вне этих ORM-сессий такие уведомления не создаёт.
+    """
     from app.models import Delivery, Order
     from app.modules.tracking.repository import TrackingRepository
 
     @event.listens_for(Session, "before_flush")
     def collect(session, flush_context, instances):
+        """Перед записью ORM собрать заказы, у которых изменились они или доставка."""
         changed = session.info.setdefault("tracking_ids", set())
         for obj in session.new | session.dirty:
             if isinstance(obj, Order):
@@ -33,6 +41,11 @@ def install_order_updates():
 
     @event.listens_for(Session, "after_flush_postexec")
     def snapshots(session, flush_context):
+        """После записи получить ID новых заказов, увеличить версии и собрать снимки.
+
+        Снимок — текущие статусы заказа и его последней доставки. Пока он лежит
+        только в session.info: публикация до успешного commit была бы преждевременной.
+        """
         ids = session.info.pop("tracking_ids", set())
         ids.update(obj.id for obj in session.info.pop("tracking_new", []))
         pending = session.info.setdefault("tracking_pending", {})
@@ -46,6 +59,11 @@ def install_order_updates():
 
     @event.listens_for(Session, "after_commit")
     def publish(session):
+        """После фиксации транзакции отправить снимки в канал order_updates.
+
+        Redis Pub/Sub не хранит историю. Если публикация потеряется при сбое,
+        уже сохранённый заказ остаётся в БД; переподключение восстановит его снимок.
+        """
         for snapshot in session.info.pop("tracking_pending", {}).values():
             try:
                 publisher.publish("order_updates", json.dumps(snapshot))
@@ -56,5 +74,6 @@ def install_order_updates():
 
     @event.listens_for(Session, "after_rollback")
     def clear(session):
+        """При откате убрать подготовленные уведомления: изменений в БД не осталось."""
         for key in ("tracking_ids", "tracking_new", "tracking_pending"):
             session.info.pop(key, None)

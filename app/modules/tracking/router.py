@@ -18,6 +18,11 @@ logger = practice_logger("websocket")
 
 
 def read_state(order_id, token=None, user_id=None):
+    """Открыть короткую сессию БД: проверить JWT либо перечитать состояние владельца.
+
+    Синхронная работа БД вызывается через run_in_threadpool, чтобы не занимать
+    цикл WebSocket ожиданием SQL. На всё время подключения сессия не удерживается.
+    """
     with SessionLocal() as db:
         service = TrackingService(TrackingRepository(db))
         if token is not None:
@@ -27,11 +32,19 @@ def read_state(order_id, token=None, user_id=None):
 
 @router.get("/tracking", summary="Открыть отслеживание заказа")
 def tracking_page():
+    """Выдать простой HTML-клиент с полями access-токена и ID своего заказа."""
     return FileResponse(Path(__file__).parent / "static/index.html", headers={"Cache-Control": "no-store"})
 
 
 @router.websocket("/ws/orders/{order_id}")
 async def track(websocket: WebSocket, order_id: int):
+    """Держать соединение владельца заказа и отправлять реальные изменения.
+
+    Первое сообщение клиента — {"token": "access-токен"}, ожидание до 5 секунд.
+    Затем сервер отправляет snapshot, новые состояния update и служебные ping.
+    Клиент отвечает {"type": "pong"}. Истечение JWT даёт закрытие 4403,
+    отсутствие pong — 4408. finally освобождает очередь и задачи подключения.
+    """
     await websocket.accept()
     hub = websocket.app.state.tracking
     queue = hub.add(order_id)
@@ -52,6 +65,8 @@ async def track(websocket: WebSocket, order_id: int):
             if time.time() >= expiry:
                 raise TrackingDenied("Срок токена истёк. Войдите снова")
             deadline = waiting_until if waiting_until is not None else next_ping
+            # Одновременно ждём входящий pong и событие из локальной очереди.
+            # Таймаут будит цикл для ping, проверки pong или истечения токена.
             done, _ = await asyncio.wait(
                 [incoming, updates], timeout=max(0, min(deadline - time.monotonic(), expiry - time.time())),
                 return_when=asyncio.FIRST_COMPLETED,
@@ -66,6 +81,8 @@ async def track(websocket: WebSocket, order_id: int):
                 data = updates.result()
                 # Повторно проверяем владельца и блокировку при каждом обновлении.
                 current = await run_in_threadpool(read_state, order_id, None, user_id)
+                # Уведомление — повод прочитать БД. Отправляем свежий снимок,
+                # а не доверяем порядку сообщений и статусу из самого Redis.
                 if current["version"] > last_version or data.get("type") == "resync":
                     last_version = max(last_version, current["version"])
                     await asyncio.wait_for(websocket.send_json({"type": "update", **current}), timeout=3)
@@ -85,6 +102,8 @@ async def track(websocket: WebSocket, order_id: int):
     except WebSocketDisconnect:
         pass
     finally:
+        # Клиент мог закрыть вкладку в любой момент. Удаляем его подписку
+        # и дожидаемся отмены задач, чтобы они не продолжали работать в фоне.
         hub.remove(queue)
         tasks = [task for task in (incoming, updates) if task is not None]
         for task in tasks:
