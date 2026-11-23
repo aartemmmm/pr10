@@ -4,7 +4,10 @@ x-app: &app
   image: lab-rpm-9-app
   build: .
   env_file: .env
-  environment:
+  environment: &appenv
+    SERVICE_NAME: sirius-api
+    OTEL_ENABLED: "true"
+    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
     DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
     REDIS_URL: redis://redis:6379/0
     DELIVERY_GRPC_TARGET: delivery:50051
@@ -43,13 +46,15 @@ services:
   rabbitmq:
     image: rabbitmq:3.13-management
     hostname: rabbitmq
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+      - ./rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
+      - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
     ports:
       - "127.0.0.1:${RABBITMQ_PORT:-15679}:15672"
-    volumes:
-      - rabbitmq_data:/var/lib/rabbitmq
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
       interval: 3s
@@ -75,6 +80,9 @@ services:
 
   search-index:
     <<: *app
+    environment:
+      <<: *appenv
+      SERVICE_NAME: sirius-search-index
     command: ["sh", "-c", "python -m scripts.seed_practice && python -m scripts.index_menu"]
     depends_on:
       migrate:
@@ -86,7 +94,16 @@ services:
 
   api-second:
     <<: *app
-    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    healthcheck: &api-health
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/menu/items', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      start_period: 10s
+      retries: 15
+    environment:
+      <<: *appenv
+      SERVICE_NAME: sirius-api-second
+    command: ["python", "-m", "app.api_server"]
     ports:
       - "127.0.0.1:${API_SECOND_PORT:-8019}:8000"
     depends_on:
@@ -98,6 +115,9 @@ services:
 
   migrate:
     <<: *app
+    environment:
+      <<: *appenv
+      SERVICE_NAME: sirius-migrate
     command: ["alembic", "upgrade", "head"]
     depends_on:
       db:
@@ -106,7 +126,8 @@ services:
   delivery:
     <<: *app
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      <<: *appenv
+      SERVICE_NAME: sirius-delivery-grpc
       DELIVERY_GRPC_BIND: "0.0.0.0:50051"
       REDIS_URL: redis://redis:6379/0
     command: ["python", "delivery_server.py"]
@@ -119,7 +140,8 @@ services:
 
   api:
     <<: *app
-    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    healthcheck: *api-health
+    command: ["python", "-m", "app.api_server"]
     ports:
       - "127.0.0.1:${API_PORT:-8009}:8000"
     depends_on:
@@ -142,7 +164,7 @@ services:
       - "127.0.0.1:${FRONTEND_PORT:-3109}:3000"
     depends_on:
       api:
-        condition: service_started
+        condition: service_healthy
       search-index:
         condition: service_completed_successfully
     healthcheck:
@@ -154,11 +176,17 @@ services:
 
   worker:
     <<: *app
+    environment:
+      <<: *appenv
+      SERVICE_NAME: sirius-celery-worker
     command: ["celery", "-A", "app.core.celery_app", "worker", "-Q", "default", "-E", "--loglevel=info", "--concurrency=2"]
     depends_on: *ready
 
   beat:
     <<: *app
+    environment:
+      <<: *appenv
+      SERVICE_NAME: sirius-celery-beat
     command: ["celery", "-A", "app.core.celery_app", "beat", "--loglevel=info"]
     depends_on: *ready
 
@@ -173,6 +201,9 @@ services:
 
   kitchen:
     <<: *app
+    environment:
+      <<: *appenv
+      SERVICE_NAME: sirius-kitchen
     command: ["python", "-m", "app.workers.kitchen_consumer"]
     depends_on:
       migrate:
@@ -182,6 +213,9 @@ services:
 
   delivery-consumer:
     <<: *app
+    environment:
+      <<: *appenv
+      SERVICE_NAME: sirius-delivery-consumer
     command: ["python", "delivery_worker.py"]
     depends_on:
       migrate:
@@ -191,6 +225,9 @@ services:
 
   orders-consumer:
     <<: *app
+    environment:
+      <<: *appenv
+      SERVICE_NAME: sirius-orders-consumer
     command: ["python", "-m", "app.workers.orders_consumer"]
     depends_on:
       migrate:
@@ -200,6 +237,9 @@ services:
 
   outbox:
     <<: *app
+    environment:
+      <<: *appenv
+      SERVICE_NAME: sirius-outbox
     command: ["python", "-m", "app.workers.outbox_worker"]
     depends_on:
       migrate:
@@ -207,8 +247,49 @@ services:
       rabbitmq:
         condition: service_healthy
 
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    ports:
+      - "127.0.0.1:9099:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    mem_limit: 512m
+
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.67.0
+    environment:
+      REDIS_ADDR: redis://redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "127.0.0.1:3009:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+    mem_limit: 512m
+
+  jaeger:
+    image: cr.jaegertracing.io/jaegertracing/jaeger:2.23.0
+    ports:
+      - "127.0.0.1:16689:16686"
+    mem_limit: 512m
+
 volumes:
   pg_data:
   flower_data:
   rabbitmq_data:
   search_data:
+  prometheus_data:
+  grafana_data:
