@@ -7,6 +7,10 @@ process_message отвечает за JSON и подтверждение RabbitM
 Связь процессов образует Saga: OrderPaid → DeliveryFailed → OrderCancelled.
 """
 import asyncio
+from app.core.logging import get_logger
+from app.core.correlation import operation_context
+from app.core.tracing import message_span, trace_fields
+from opentelemetry.trace import Status, StatusCode
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -192,21 +196,26 @@ async def process_message(message, consumer: str) -> None:
     отклоняет сообщение без requeue, а настройки очереди переводят его в DLQ.
     Наружный except выводит причину и позволяет процессу принимать другие события.
     """
-    try:
-        # При ошибке reject без requeue: одна попытка, затем DLQ.
-        # ACK отправляется только после успешного коммита БД.
-        async with message.process(requeue=False):
-            if message.routing_key not in BINDINGS[consumer]:
-                raise ValueError("Неподходящий тип события для consumer")
-            # В body находятся байты JSON. Здесь проверяются и синтаксис JSON,
-            # и UUID, ID, сумма: например not-json будет отклонён до работы с БД.
-            payload = EVENT_SCHEMAS[message.routing_key].model_validate_json(message.body)
-            result = save_event(payload, consumer, message.routing_key)
-            if result is None:
-                result = f"Повтор {payload.event_id} пропущен"
-            print(f"[{consumer.title()}] {result}", flush=True)
-    except Exception as error:
-        print(f"[{consumer.title()}] Ошибка обработки: {error}", flush=True)
+    headers=dict(message.headers or {})
+    cid=headers.get("X-Correlation-ID") or "legacy-"+str(message.message_id or "unknown")
+    with operation_context(cid), message_span(consumer+".consume",headers,queue=consumer+"_queue",routing_key=message.routing_key) as span:
+        try:
+            async with message.process(requeue=False):
+                if message.routing_key not in BINDINGS[consumer]:
+                    raise ValueError("Неподходящий тип события для consumer")
+                payload=EVENT_SCHEMAS[message.routing_key].model_validate_json(message.body)
+                span.set_attribute("order_id",payload.order_id)
+                span.set_attribute("event_id",str(payload.event_id))
+                result=save_event(payload,consumer,message.routing_key)
+                get_logger().info("event_duplicate" if result is None else consumer+"_order_received",
+                    order_id=payload.order_id,user_id=payload.customer_id,event_id=str(payload.event_id),
+                    routing_key=message.routing_key,result=result or "Повтор пропущен")
+        except Exception as error:
+            # message.process уже отклонил ошибку в DLQ. span помечаем вручную,
+            # потому что исключение не должно останавливать весь consumer.
+            span.record_exception(error)
+            span.set_status(Status(StatusCode.ERROR))
+            get_logger().exception("consumer_failed",consumer=consumer,error_type=type(error).__name__)
 
 
 async def run_consumer(consumer: str) -> None:
@@ -228,6 +237,6 @@ async def run_consumer(consumer: str) -> None:
             await process_message(message, consumer)
 
         await queue.consume(callback)
-        print(f"[{consumer.title()}] Ждём события: {', '.join(BINDINGS[consumer])}...", flush=True)
+        get_logger().info("consumer_started",consumer=consumer,routing_keys=list(BINDINGS[consumer]))
         # Незавершённый Future удерживает процесс: сообщения приходят в callback.
         await asyncio.Future()

@@ -2,7 +2,7 @@
 Зависимости FastAPI для аутентификации и проверки роли.
 Это API-слой: здесь можно HTTPException.
 """
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError
 from sqlalchemy.orm import Session
@@ -18,6 +18,7 @@ bearer_scheme = HTTPBearer(auto_error=False)
 
 
 def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: Session = Depends(get_db),
 ):
@@ -43,6 +44,8 @@ def get_current_user(
         raise HTTPException(401, "User not found")
     if user.is_blocked:
         raise HTTPException(403, "User is blocked")
+    # Технический ID нужен для контекста Sentry; JWT и email туда не записываем.
+    request.state.user_id = user.id
     return user
 
 

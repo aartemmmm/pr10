@@ -78,6 +78,8 @@ class Order(Base):
     # У заказов, созданных до lab5, его нет.
     created_at = Column(DateTime, default=datetime.now, nullable=True)
 
+    # Один бизнес-ID сохраняется между созданием, оплатой и компенсацией.
+    correlation_id = Column(String(128), nullable=True)
     version = Column(Integer, nullable=False, default=0, server_default="0")
     updated_at = Column(DateTime, nullable=False, default=datetime.utcnow, server_default=func.now())
 
@@ -137,6 +139,8 @@ class OutboxEvent(Base):
     routing_key = Column(String(100), nullable=False)
     # Полное тело события: именно этот JSON копируется в RabbitMQ при проверке повтора.
     payload = Column(JSON, nullable=False)
+    # Заголовки переживают рестарт издателя и сохраняют родителя будущего span.
+    headers = Column(JSON, nullable=False, default=dict, server_default="{}")
     created_at = Column(DateTime, default=datetime.now, nullable=False)
     # True означает подтверждённую отправку брокеру, а не завершение всех consumers.
     published = Column(Boolean, default=False, nullable=False, index=True)
@@ -145,3 +149,7 @@ class OutboxEvent(Base):
 from app.core.order_updates import install_order_updates
 
 install_order_updates()
+
+
+from app.core.observability_events import install_outbox_context
+install_outbox_context()

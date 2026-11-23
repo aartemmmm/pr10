@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     SEARCH_SYNC_SECONDS: int = 60
     WS_PING_INTERVAL: float = 15
     WS_PONG_TIMEOUT: float = 10
+    SENTRY_DSN: str = ""
+    OTEL_ENABLED: bool = False
+    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: str = "http://jaeger:4318/v1/traces"
     SQL_ECHO: bool = False
     DEBUG: bool = False
     ALLOWED_ORIGINS: list[str] = []

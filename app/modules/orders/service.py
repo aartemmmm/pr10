@@ -2,6 +2,8 @@
 Слой бизнес-логики модуля заказов.
 Здесь нет импортов fastapi и sqlalchemy: сервис не знает ни про HTTP, ни про БД.
 """
+from app.core.correlation import bind_order
+from app.core.tracing import service_span
 from app.exceptions import NotFoundError, AccessDeniedError
 from app.modules.orders.repository import OrderRepository
 from app.tasks.orders import generate_order_pdf, send_order_email, send_order_sms
@@ -16,6 +18,7 @@ class OrderService:
         # сервису всё равно, PostgreSQL это или память.
         self.repository = repository
 
+    @service_span("OrderService.create_order")
     def create_order(self, user_id: int, item_id: int, quantity: int) -> int:
         """
         Сценарий оформления заказа. Возвращает id созданного заказа.
@@ -48,6 +51,7 @@ class OrderService:
 
         return order_id
 
+    @service_span("OrderService.pay_order")
     def pay_order(self, order_id: int, current_user):
         """Проверить право оплаты и передать атомарное списание репозиторию.
 
@@ -60,6 +64,7 @@ class OrderService:
             raise NotFoundError("Заказ не найден")
         if order.user_id != current_user.id:
             raise AccessDeniedError("Нельзя оплатить чужой заказ")
+        bind_order(order)
         if order.status == "paid":
             # Повтор запроса не должен ещё раз списывать деньги или создавать событие.
             return order
@@ -87,6 +92,7 @@ class OrderService:
         """
         return self.repository.get_orders_by_status("paid")
 
+    @service_span("OrderService.cancel_order")
     def cancel_order(self, order_id: int, current_user):
         """
         Отменяет заказ. Проверяет, что заказ принадлежит текущему пользователю.
@@ -109,6 +115,7 @@ class OrderService:
         if order.status != "processing":
             raise ValueError("Отменить можно только неоплаченный заказ")
 
+        bind_order(order)
         order.status = "cancelled"
         self.repository.update_order(order)
         return order

@@ -75,3 +75,12 @@ class TaskWithDLQ(Task):
         # очередь default (-Q default), поэтому в dlq она лежит, пока её не разберут.
         self.apply_async(args=args, kwargs=kwargs, queue="dlq")
         logger.error("Задача %s[%s] отправлена в DLQ: %r", self.name, task_id, exc)
+
+
+from celery.signals import setup_logging as celery_setup_logging
+
+@celery_setup_logging.connect
+def configure_worker_logging(**kwargs):
+    """Установить JSON formatter и в процессах выполнения фоновых задач."""
+    from app.core.logging import setup_logging
+    setup_logging()

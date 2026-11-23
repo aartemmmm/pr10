@@ -3,6 +3,11 @@
 и подключение модулей.
 Таблицы базы данных создаёт Alembic: alembic upgrade head.
 """
+from app.core.logging import get_logger
+from app.core.correlation import CorrelationMiddleware
+from app.core.metrics import instrument_metrics
+from app.core.sentry import setup_sentry
+from app.core.tracing import flush_traces
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -27,7 +32,7 @@ from app.modules.search.router import router as search_router
 def warm_up_menu_cache():
     """Загрузить меню в Redis при запуске приложения."""
     if not check_redis_connection():
-        print("Redis недоступен, прогрев кеша меню пропущен")
+        get_logger().warning("menu_cache_warmup_skipped")
         return
     db = SessionLocal()
     try:
@@ -47,6 +52,7 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         await app.state.tracking.stop()
+        flush_traces()
 
 
 app = FastAPI(
@@ -78,7 +84,8 @@ app.add_middleware(
     allow_origins=allowed_origins,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH"],
-    allow_headers=["Authorization", "Content-Type"],
+    allow_headers=["Authorization", "Content-Type", "X-Correlation-ID"],
+    expose_headers=["X-Correlation-ID", "X-Trace-ID"],
 )
 
 # Пути в auth-роутере уже начинаются с /auth (как в методичке), префикс не нужен.
@@ -93,3 +100,38 @@ app.include_router(delivery_router, prefix="/delivery", tags=["Доставка"
 app.include_router(tracking_router, tags=["Отслеживание"])
 
 app.include_router(search_router, tags=["Поиск по меню"])
+
+
+# Заголовок отображается в Swagger и читается middleware, а не бизнес-сервисом.
+from fastapi import Header, Depends
+
+def correlation_header(x_correlation_id: str | None = Header(None,alias="X-Correlation-ID",description="ID операции, например demo-42")):
+    """Сделать необязательный заголовок доступным в интерфейсе Swagger."""
+    return x_correlation_id
+
+if settings.DEBUG:
+    from app.modules.debug.router import router as debug_router
+    app.include_router(debug_router,tags=["Наблюдаемость"],dependencies=[Depends(correlation_header)])
+
+# Добавляем параметр в схему операций без повторной регистрации ручек.
+original_openapi=app.openapi
+
+def observability_openapi():
+    """Описать X-Correlation-ID для запросов заказа и диагностической ошибки."""
+    schema=original_openapi()
+    for path,operations in schema["paths"].items():
+        if path.startswith("/orders"):
+            for operation in operations.values():
+                if isinstance(operation,dict):
+                    params=operation.setdefault("parameters",[])
+                    if not any(p.get("name")=="X-Correlation-ID" for p in params):
+                        params.append({"name":"X-Correlation-ID","in":"header","required":False,"schema":{"type":"string"},"description":"ID операции: demo-42"})
+    return schema
+
+app.openapi=observability_openapi
+setup_sentry()
+instrument_metrics(app)
+if settings.OTEL_ENABLED:
+    from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+    FastAPIInstrumentor.instrument_app(app,excluded_urls="metrics")
+app.add_middleware(CorrelationMiddleware)

@@ -5,6 +5,7 @@ from threading import Lock
 from time import sleep
 from types import SimpleNamespace
 
+from app.core.logging import get_logger
 import grpc
 
 import delivery_pb2 as pb
@@ -37,7 +38,7 @@ class DeliveryServicer(rpc.DeliveryServiceServicer):
     def AssignCourier(self, request, context):
         with self.write_lock, delivery_service(context) as service:
             delivery_id = service.assign_courier(request.order_id, request.courier_id)
-        print(f"AssignCourier: order_id={request.order_id}, delivery_id={delivery_id}", flush=True)
+        get_logger().info("courier_assigned",order_id=request.order_id,delivery_id=delivery_id)
         return pb.AssignCourierResponse(delivery_id=delivery_id, status="in_progress")
 
     def CompleteDelivery(self, request, context):
@@ -84,7 +85,7 @@ def serve():
     rpc.add_DeliveryServiceServicer_to_server(DeliveryServicer(), server)
     server.add_insecure_port(settings.DELIVERY_GRPC_BIND)
     server.start()
-    print(f"gRPC-сервис доставки запущен на {settings.DELIVERY_GRPC_BIND}", flush=True)
+    get_logger().info("grpc_started",bind=settings.DELIVERY_GRPC_BIND)
     try:
         server.wait_for_termination()
     except KeyboardInterrupt:

@@ -1,13 +1,13 @@
-"""Журнал учебной практики: видимые сообщения без токенов и SQL-параметров."""
+"""Совместимость логгеров трекинга с единым JSON-форматом приложения."""
+
 import logging
+from app.core.logging import setup_logging
 
 
 def practice_logger(name):
-    logger = logging.getLogger("sirius.practice." + name)
-    if not logger.handlers:
-        handler = logging.StreamHandler()
-        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
-        logger.addHandler(handler)
+    """Использовать общий root handler, сохраняя поддержку старых сообщений с %s."""
+    logger = logging.getLogger("sirius." + name)
+    logger.handlers = []
+    logger.propagate = True
     logger.setLevel(logging.INFO)
-    logger.propagate = False
     return logger

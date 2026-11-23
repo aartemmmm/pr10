@@ -63,7 +63,7 @@ async def declare_topology(channel):
     return exchange
 
 
-async def publish_event(routing_key: str, payload: dict) -> None:
+async def publish_event(routing_key: str, payload: dict, headers: dict | None = None) -> None:
     """Отправить сохранённое событие и дождаться подтверждения от брокера.
 
     routing_key выбирает маршрут, например order.paid; payload — словарь
@@ -86,6 +86,7 @@ async def publish_event(routing_key: str, payload: dict) -> None:
                 body=json.dumps(payload, ensure_ascii=False).encode(),
                 content_type="application/json",
                 message_id=payload["event_id"],
+                headers=headers or {},
                 # В сочетании с durable-очередью сообщение предназначено
                 # для сохранения брокером, а не только для хранения в памяти.
                 delivery_mode=DeliveryMode.PERSISTENT,

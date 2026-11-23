@@ -7,6 +7,9 @@
 """
 from abc import ABC, abstractmethod
 from datetime import date, datetime
+from uuid import uuid4
+from app.core.correlation import correlation_id, bind_order
+from app.core.logging import get_logger
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -86,11 +89,14 @@ class PostgresOrderRepository(OrderRepository):
             item_id=item_id,
             quantity=quantity,
             status=status,
+            correlation_id=correlation_id() or str(uuid4()),
         )
         self.db.add(new_order)
         self.db.commit()
         # После INSERT перечитываем объект, включая сгенерированный базой ID.
         self.db.refresh(new_order)
+        bind_order(new_order)
+        get_logger().info("order_created",order_id=new_order.id,user_id=user_id,status=status)
         return new_order.id
 
     def update_user_balance(self, user, new_balance: float) -> None:
@@ -116,6 +122,7 @@ class PostgresOrderRepository(OrderRepository):
             stored = self.db.query(Order).filter_by(id=order.id).populate_existing().with_for_update().one()
         if status == "cancelled" and stored.status != "processing":
             raise ValueError("Отменить можно только неоплаченный заказ")
+        bind_order(stored)
         stored.status = status
         self.db.commit()
 
@@ -135,6 +142,7 @@ class PostgresOrderRepository(OrderRepository):
         # populate_existing перечитывает актуальный статус, FOR UPDATE удерживает
         # заказ до коммита. Второй запрос дождётся первого и увидит paid.
         order = self.db.query(Order).filter_by(id=order.id).populate_existing().with_for_update().one()
+        bind_order(order)
         if order.status == "paid":
             return
         if order.status != "processing":
@@ -153,6 +161,7 @@ class PostgresOrderRepository(OrderRepository):
         self.db.add(OutboxEvent(id=payload["event_id"], routing_key="order.paid", payload=payload))
         # Ни списание, ни заказ не фиксируются отдельно от события.
         self.db.commit()
+        get_logger().info("order_paid",order_id=order.id,user_id=order.user_id,amount=amount,event_id=payload["event_id"])
 
 
 class InMemoryOrderRepository(OrderRepository):
