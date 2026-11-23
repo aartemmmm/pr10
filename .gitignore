@@ -2,6 +2,7 @@
 .venv-linux/
 __pycache__/
 .env
+.local/
 celerybeat-schedule*
 
 .local/

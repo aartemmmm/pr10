@@ -3,7 +3,7 @@
 """
 from datetime import datetime
 
-from sqlalchemy import Column, Integer, String, Float, Boolean, ForeignKey, DateTime, JSON
+from sqlalchemy import Column, Integer, String, Float, Boolean, ForeignKey, DateTime, JSON, func
 from sqlalchemy.orm import relationship
 from app.database import Base
 
@@ -58,6 +58,8 @@ class MenuItem(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String, nullable=False)
+    description = Column(String, nullable=False, default="", server_default="")
+    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow, server_default=func.now())
     price = Column(Float, nullable=False)
     is_available = Column(Boolean, default=True)
     # Категория необязательна: у блюд, созданных до lab4, её нет.
@@ -76,6 +78,9 @@ class Order(Base):
     # У заказов, созданных до lab5, его нет.
     created_at = Column(DateTime, default=datetime.now, nullable=True)
 
+    version = Column(Integer, nullable=False, default=0, server_default="0")
+    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow, server_default=func.now())
+
     user = relationship("User")
     item = relationship("MenuItem")
 
@@ -93,7 +98,11 @@ class Delivery(Base):
 
 
 class KitchenOrder(Base):
-    """Заказ, который кухня получила через RabbitMQ."""
+    """Результат получения событий кухней: pending после оплаты, cancelled после отмены.
+
+    Это отдельная запись кухни, а не статус самого заказа из таблицы orders.
+    Уникальный order_id не позволяет завести две кухонные записи одного заказа.
+    """
     __tablename__ = "kitchen_orders"
 
     id = Column(Integer, primary_key=True)
@@ -102,7 +111,12 @@ class KitchenOrder(Base):
 
 
 class ProcessedEvent(Base):
-    """У каждого consumer свой список обработанных событий."""
+    """Отметки успешно обработанных событий для идемпотентности потребителей.
+
+    Пара (consumer, id) — составной первичный ключ. Одно событие оплаты может
+    быть отмечено и кухней, и доставкой, но дважды одним consumer — уже нет.
+    Отметка сохраняется одной транзакцией с результатом обработки.
+    """
     __tablename__ = "processed_events"
 
     consumer = Column(String(50), primary_key=True)
@@ -110,11 +124,24 @@ class ProcessedEvent(Base):
 
 
 class OutboxEvent(Base):
-    """Событие сохраняется вместе с локальным шагом, публикуется отдельным воркером."""
+    """Событие для отправки брокеру, сохранённое вместе с оплатой или шагом Saga.
+
+    Таблица принадлежит PostgreSQL. Одноимённый Docker-сервис outbox читает её
+    и отправляет записи в RabbitMQ; это две части механизма Transactional Outbox.
+    """
     __tablename__ = "outbox"
 
+    # ID совпадает с event_id внутри события и сохраняется при повторе отправки.
     id = Column(String(36), primary_key=True)
+    # По этому ключу обменник выбирает очереди: например order.paid.
     routing_key = Column(String(100), nullable=False)
+    # Полное тело события: именно этот JSON копируется в RabbitMQ при проверке повтора.
     payload = Column(JSON, nullable=False)
     created_at = Column(DateTime, default=datetime.now, nullable=False)
+    # True означает подтверждённую отправку брокеру, а не завершение всех consumers.
     published = Column(Boolean, default=False, nullable=False, index=True)
+
+
+from app.core.order_updates import install_order_updates
+
+install_order_updates()

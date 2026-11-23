@@ -19,6 +19,7 @@ class UserResponse(BaseModel):
 
 
 class MenuItemCreate(BaseModel):
+    description: str = ""
     name: str
     price: float
     category_id: int | None = None
@@ -35,6 +36,7 @@ class CategoryCreated(BaseModel):
 
 
 class MenuItemUpdate(BaseModel):
+    description: str | None = None
     name: str | None = None
     price: float | None = None
     is_available: bool | None = None

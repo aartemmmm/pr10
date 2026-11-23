@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Отслеживание заказа — Сириус.Еда</title>
+<style>
+body{font:17px system-ui;max-width:740px;margin:48px auto;padding:0 20px;color:#21352d}
+label{display:block;margin:18px 0}input,textarea,button{font:inherit;padding:10px;box-sizing:border-box}input,textarea{display:block;width:100%;margin-top:6px}button{cursor:pointer}pre{white-space:pre-wrap}#state{font-size:24px}
+</style>
+<h1>Отслеживание заказа</h1>
+<p>Получите токен студента через <a href="/docs">Swagger</a> и введите ID его заказа.</p>
+<form id="form">
+<label>Токен доступа<textarea id="token" required autocomplete="off" rows="3"></textarea></label>
+<label>ID заказа<input id="order" type="number" min="1" required></label>
+<button>Подключиться</button><button type="button" id="stop">Отключиться</button>
+</form>
+<p id="connection" role="status">Отключено</p>
+<p id="state" aria-live="polite"></p>
+<p id="details"></p>
+<pre id="history"></pre>
+<script>
+let socket, timer, retry = 1000, stopped = true;
+const labels = {processing:"Заказ создан",paid:"Оплачен",delivered:"Доставлен",cancelled:"Отменён"};
+const delivery = {pending:"Ожидает курьера",in_progress:"В пути",failed:"Курьер не найден",completed:"Завершена"};
+const connection = document.querySelector("#connection");
+function connect(){
+  const protocol = location.protocol === "https:" ? "wss:" : "ws:";
+  socket = new WebSocket(protocol + "//" + location.host + "/ws/orders/" + document.querySelector("#order").value);
+  connection.textContent = "Подключаемся…";
+  socket.onopen = () => socket.send(JSON.stringify({token:document.querySelector("#token").value.trim()}));
+  socket.onmessage = event => {
+    const value = JSON.parse(event.data);
+    if(value.type === "ping"){socket.send(JSON.stringify({type:"pong"}));return;}
+    retry=1000;
+    connection.textContent="Подключено";
+    document.querySelector("#state").textContent=labels[value.status] + (value.delivery_status ? " · " + delivery[value.delivery_status] : "");
+    document.querySelector("#details").textContent="Заказ № "+value.order_id+" · доставка: "+(value.delivery_id ?? "ещё не назначена")+" · версия "+value.version;
+    document.querySelector("#history").textContent=new Date().toLocaleTimeString()+" · версия "+value.version+" · "+value.updated_at+"\n"+document.querySelector("#history").textContent;
+  };
+  socket.onclose = event => {
+    connection.textContent="Отключено. "+event.reason;
+    if(!stopped && event.code !== 4403){
+      timer=setTimeout(connect,retry);retry=Math.min(retry*2,15000);
+    }
+  };
+}
+document.querySelector("#form").onsubmit=event=>{
+  event.preventDefault();stopped=true;clearTimeout(timer);
+  if(socket){socket.onclose=null;socket.close();}
+  stopped=false;connect();
+};
+document.querySelector("#stop").onclick=()=>{stopped=true;clearTimeout(timer);socket?.close();};
+</script>
+</html>

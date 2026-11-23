@@ -27,6 +27,7 @@ def item_to_dict(item) -> dict:
     return {
         "id": item.id,
         "name": item.name,
+        "description": getattr(item, "description", ""),
         "price": item.price,
         "is_available": item.is_available,
         "category_id": item.category_id,
@@ -45,7 +46,7 @@ class MenuRepository(ABC):
         """Найти блюдо по названию. Если нет - вернуть None."""
 
     @abstractmethod
-    def save_item(self, name: str, price: float, is_available: bool, category_id: int | None) -> int:
+    def save_item(self, name: str, price: float, is_available: bool, category_id: int | None, description: str = "") -> int:
         """Сохранить новое блюдо и вернуть его id."""
 
     @abstractmethod
@@ -92,9 +93,10 @@ class PostgresMenuRepository(MenuRepository):
     def get_item_by_name(self, name: str):
         return self.db.query(MenuItem).filter(MenuItem.name == name).first()
 
-    def save_item(self, name: str, price: float, is_available: bool, category_id: int | None) -> int:
+    def save_item(self, name: str, price: float, is_available: bool, category_id: int | None, description: str = "") -> int:
         new_item = MenuItem(
             name=name,
+            description=description,
             price=price,
             is_available=is_available,
             category_id=category_id,
@@ -219,11 +221,12 @@ class InMemoryMenuRepository(MenuRepository):
                 return item
         return None
 
-    def save_item(self, name: str, price: float, is_available: bool, category_id: int | None) -> int:
+    def save_item(self, name: str, price: float, is_available: bool, category_id: int | None, description: str = "") -> int:
         item_id = len(memory_db.menu_items) + 1
         memory_db.menu_items[item_id] = memory_db.MenuItemRecord(
             id=item_id,
             name=name,
+            description=description,
             price=price,
             is_available=is_available,
             category_id=category_id,

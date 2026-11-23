@@ -82,6 +82,7 @@ def create_menu_item(
             name=payload.name,
             price=payload.price,
             category_id=payload.category_id,
+            description=payload.description,
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -114,6 +115,7 @@ def update_menu_item(
             price=payload.price,
             is_available=payload.is_available,
             category_id=payload.category_id,
+            description=("" if payload.description is None else payload.description) if "description" in payload.model_fields_set else None,
         )
     except NotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))

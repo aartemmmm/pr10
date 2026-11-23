@@ -17,3 +17,5 @@ flower==2.2.0
 grpcio==1.71.0
 grpcio-tools==1.71.0
 aio-pika==9.5.5
+elasticsearch==9.5.1
+websockets==15.0.1

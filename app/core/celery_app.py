@@ -20,7 +20,7 @@ celery_app = Celery(
     backend=settings.REDIS_URL,
     # Модули с задачами. Воркер запускается с -A app.core.celery_app и импортирует
     # только этот файл. Без include он не знает задач и пишет "unregistered task".
-    include=["app.tasks.orders", "app.tasks.stats"],
+    include=["app.tasks.orders", "app.tasks.stats", "app.tasks.search"],
 )
 
 # Настройки сериализации: JSON вместо pickle (безопаснее).
@@ -51,6 +51,10 @@ celery_app.conf.task_default_routing_key = "default"
 # Beat сам задачи не выполняет, а раз в минуту кладёт задачу в очередь default,
 # выполняет её обычный воркер.
 celery_app.conf.beat_schedule = {
+    "update-menu-index": {
+        "task": "app.tasks.search.update_menu_index",
+        "schedule": settings.SEARCH_SYNC_SECONDS,
+    },
     "update-orders-stats-every-minute": {
         "task": "app.tasks.stats.update_orders_stats",
         "schedule": 60.0,  # секунды

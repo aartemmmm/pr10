@@ -11,6 +11,7 @@ class OrderService:
     """Бизнес-правила оформления, просмотра и отмены заказов."""
 
     def __init__(self, repository: OrderRepository):
+        """Подключить выбранное хранилище, через которое сервис читает и меняет заказы."""
         # Инверсия зависимостей: репозиторий передают снаружи через конструктор,
         # сервису всё равно, PostgreSQL это или память.
         self.repository = repository
@@ -20,6 +21,9 @@ class OrderService:
         Сценарий оформления заказа. Возвращает id созданного заказа.
         NotFoundError - нет пользователя или блюда,
         ValueError - нарушено бизнес-правило.
+
+        Создаёт processing без списания денег и ставит PDF/email/SMS в Celery.
+        Оплата и событие для кухни/доставки выполняются отдельно в pay_order.
         """
         user = self.repository.get_user_by_id(user_id)
         if not user:
@@ -45,13 +49,19 @@ class OrderService:
         return order_id
 
     def pay_order(self, order_id: int, current_user):
-        """Оплата созданного заказа в processing. Повторный запрос безопасен."""
+        """Проверить право оплаты и передать атомарное списание репозиторию.
+
+        current_user получен из JWT, а order_id передан в URL. Оплатить можно
+        собственный заказ в processing; повтор уже paid возвращает тот же заказ.
+        Возвращаемый объект используется для ответа Swagger со статусом paid.
+        """
         order = self.repository.get_order_by_id(order_id)
         if order is None:
             raise NotFoundError("Заказ не найден")
         if order.user_id != current_user.id:
             raise AccessDeniedError("Нельзя оплатить чужой заказ")
         if order.status == "paid":
+            # Повтор запроса не должен ещё раз списывать деньги или создавать событие.
             return order
         if order.status != "processing":
             raise ValueError("Этот заказ нельзя оплатить")
@@ -60,6 +70,8 @@ class OrderService:
             raise NotFoundError("Блюдо не найдено")
         if not item.is_available:
             raise ValueError("Блюдо недоступно")
+        # В репозитории списание, статус и outbox фиксируются одной транзакцией.
+        # Кухня и доставка начнут обработку позже, после отправки события брокеру.
         self.repository.pay_order(order, item.price * order.quantity)
         return order
 
@@ -68,7 +80,11 @@ class OrderService:
         return self.repository.count_orders_by_day(day)
 
     def get_kitchen_orders(self) -> list:
-        """Кухня видит только оплаченные заказы."""
+        """Вернуть оплаченные заказы для ручки просмотра повара в Swagger.
+
+        Этот список читает orders. Собственный результат обработки событий
+        кухней хранится отдельно в kitchen_orders и виден в её логах/БД.
+        """
         return self.repository.get_orders_by_status("paid")
 
     def cancel_order(self, order_id: int, current_user):
@@ -76,6 +92,10 @@ class OrderService:
         Отменяет заказ. Проверяет, что заказ принадлежит текущему пользователю.
         NotFoundError - заказа нет, AccessDeniedError - заказ чужой,
         ValueError - заказ уже нельзя отменить.
+
+        Здесь ручная отмена ещё неоплаченного processing, поэтому возвращать
+        деньги не нужно. Отмену оплаченного заказа из-за отказа доставки
+        выполняет compensate_payment в consumer.py как шаг Saga.
         """
         order = self.repository.get_order_by_id(order_id)
         if order is None:
