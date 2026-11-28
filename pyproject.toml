@@ -1,0 +1,17 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
+markers = ["integration: настоящая PostgreSQL Testcontainers", "contract: асинхронный Pact"]
+norecursedirs = ["mutants", ".venv", ".git", "frontend", ".local"]
+
+[tool.coverage.run]
+source = ["app"]
+omit = ["app/tasks/*"]
+
+[tool.mutmut]
+also_copy = ["delivery_pb2.py", "delivery_pb2_grpc.py"]
+source_paths = ["app/"]
+only_mutate = ["app/modules/orders/service.py", "app/modules/users/service.py"]
+pytest_add_cli_args_test_selection = ["tests/"]
+pytest_add_cli_args = ["--ignore=tests/integration", "--ignore=tests/contracts"]

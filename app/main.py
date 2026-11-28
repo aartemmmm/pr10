@@ -77,7 +77,7 @@ if settings.DEBUG:
 # В режиме разработки разрешаем браузеру запрашивать API с локальной витрины.
 allowed_origins = list(settings.ALLOWED_ORIGINS)
 if settings.DEBUG:
-    allowed_origins.extend(["http://localhost:3109", "http://127.0.0.1:3109"])
+    allowed_origins.extend(["http://localhost:3110", "http://127.0.0.1:3110"])
 
 app.add_middleware(
     CORSMiddleware,

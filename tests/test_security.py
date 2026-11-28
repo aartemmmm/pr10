@@ -18,7 +18,6 @@ from app.main import app
 
 # Все репозитории - в памяти. Фабрики get_*_repository читают
 # эту настройку на каждом запросе, поэтому её можно поменять здесь.
-settings.REPOSITORY = "memory"
 
 PASSWORD = "password123"
 # bcrypt медленный, поэтому хеш считаем один раз на все тесты.
@@ -54,6 +53,9 @@ def auth(email):
 
 class SecurityTest(unittest.TestCase):
     def setUp(self):
+        repository_patch = patch.object(settings, "REPOSITORY", "memory")
+        repository_patch.start()
+        self.addCleanup(repository_patch.stop)
         memory_db.clear()
         # Сбрасываем счётчики запросов, чтобы тесты не влияли друг на друга.
         for key in redis_client.scan_iter("rate_limit:*"):

@@ -1,0 +1,19 @@
+{
+  "same_application_source": true,
+  "before": {
+    "killed": 41,
+    "survived": 32,
+    "no_tests": 1
+  },
+  "after": {
+    "killed": 45,
+    "survived": 28,
+    "no_tests": 1
+  },
+  "newly_killed": [
+    "app.modules.users.service.xǁUserServiceǁregister__mutmut_7",
+    "app.modules.users.service.xǁUserServiceǁregister__mutmut_9",
+    "app.modules.users.service.xǁUserServiceǁtop_up__mutmut_17",
+    "app.modules.users.service.xǁUserServiceǁtop_up__mutmut_25"
+  ]
+}

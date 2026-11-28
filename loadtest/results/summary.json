@@ -1,0 +1,170 @@
+[
+  {
+    "users": 50,
+    "spawn_rate": 10,
+    "duration": "120s",
+    "started_at": "2026-11-28T09:20:19.768856+00:00",
+    "finished_at": "2026-11-28T09:22:20.667516+00:00",
+    "requests": 2879,
+    "failures": 0,
+    "error_rate": 0.0,
+    "rps": 24.969938105333256,
+    "p50_ms": 3.0,
+    "p95_ms": 16.0,
+    "exit_code": 0,
+    "metrics": {
+      "db_pool_checked_out": {
+        "min": 0.0,
+        "max": 1.0,
+        "last_by_instance": {
+          "api-second:8000": 0.0,
+          "api:8000": 0.0
+        }
+      },
+      "db_pool_capacity": {
+        "min": 15.0,
+        "max": 15.0,
+        "last_by_instance": {
+          "api-second:8000": 15.0,
+          "api:8000": 15.0
+        }
+      },
+      "celery_default_queue_length": {
+        "min": 0.0,
+        "max": 419.0,
+        "last_by_instance": {
+          "api-second:8000": 402.0,
+          "api:8000": 419.0
+        }
+      },
+      "rate(process_cpu_seconds_total{job=\"sirius_app\"}[30s])": {
+        "min": 0.001999760028796546,
+        "max": 0.08360000000000004,
+        "last_by_instance": {
+          "api-second:8000": 0.002400384061449834,
+          "api:8000": 0.07719999999999999
+        }
+      },
+      "process_resident_memory_bytes{job=\"sirius_app\"}": {
+        "min": 122761216.0,
+        "max": 142659584.0,
+        "last_by_instance": {
+          "api-second:8000": 122761216.0,
+          "api:8000": 132911104.0
+        }
+      }
+    }
+  },
+  {
+    "users": 100,
+    "spawn_rate": 10,
+    "duration": "120s",
+    "started_at": "2026-11-28T09:22:20.686434+00:00",
+    "finished_at": "2026-11-28T09:24:21.527639+00:00",
+    "requests": 5506,
+    "failures": 0,
+    "error_rate": 0.0,
+    "rps": 49.927046901365706,
+    "p50_ms": 2.0,
+    "p95_ms": 16.0,
+    "exit_code": 0,
+    "metrics": {
+      "db_pool_checked_out": {
+        "min": 0.0,
+        "max": 1.0,
+        "last_by_instance": {
+          "api-second:8000": 0.0,
+          "api:8000": 0.0
+        }
+      },
+      "db_pool_capacity": {
+        "min": 15.0,
+        "max": 15.0,
+        "last_by_instance": {
+          "api-second:8000": 15.0,
+          "api:8000": 15.0
+        }
+      },
+      "celery_default_queue_length": {
+        "min": 419.0,
+        "max": 1389.0,
+        "last_by_instance": {
+          "api-second:8000": 1389.0,
+          "api:8000": 1370.0
+        }
+      },
+      "rate(process_cpu_seconds_total{job=\"sirius_app\"}[30s])": {
+        "min": 0.0023995200959808062,
+        "max": 0.13239999999999996,
+        "last_by_instance": {
+          "api-second:8000": 0.0028000000000000026,
+          "api:8000": 0.11842368473694727
+        }
+      },
+      "process_resident_memory_bytes{job=\"sirius_app\"}": {
+        "min": 111501312.0,
+        "max": 132911104.0,
+        "last_by_instance": {
+          "api-second:8000": 111501312.0,
+          "api:8000": 125059072.0
+        }
+      }
+    }
+  },
+  {
+    "users": 200,
+    "spawn_rate": 10,
+    "duration": "120s",
+    "started_at": "2026-11-28T09:24:21.535775+00:00",
+    "finished_at": "2026-11-28T09:26:22.417078+00:00",
+    "requests": 9995,
+    "failures": 0,
+    "error_rate": 0.0,
+    "rps": 99.71697423248567,
+    "p50_ms": 2.0,
+    "p95_ms": 14.0,
+    "exit_code": 0,
+    "metrics": {
+      "db_pool_checked_out": {
+        "min": 0.0,
+        "max": 1.0,
+        "last_by_instance": {
+          "api-second:8000": 0.0,
+          "api:8000": 1.0
+        }
+      },
+      "db_pool_capacity": {
+        "min": 15.0,
+        "max": 15.0,
+        "last_by_instance": {
+          "api-second:8000": 15.0,
+          "api:8000": 15.0
+        }
+      },
+      "celery_default_queue_length": {
+        "min": 1370.0,
+        "max": 3488.0,
+        "last_by_instance": {
+          "api-second:8000": 3488.0,
+          "api:8000": 3457.0
+        }
+      },
+      "rate(process_cpu_seconds_total{job=\"sirius_app\"}[30s])": {
+        "min": 0.002799776017918569,
+        "max": 0.20799999999999982,
+        "last_by_instance": {
+          "api-second:8000": 0.003999520057593092,
+          "api:8000": 0.20762491498979868
+        }
+      },
+      "process_resident_memory_bytes{job=\"sirius_app\"}": {
+        "min": 111353856.0,
+        "max": 129544192.0,
+        "last_by_instance": {
+          "api-second:8000": 111353856.0,
+          "api:8000": 126758912.0
+        }
+      }
+    }
+  }
+]

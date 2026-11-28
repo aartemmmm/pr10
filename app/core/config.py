@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     # "postgres" или "memory" (данные в оперативной памяти).
     REPOSITORY: str = "postgres"
 
-    model_config = SettingsConfigDict(env_file=".env")
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 
 settings = Settings()

@@ -14,6 +14,7 @@ from opentelemetry.trace import Status, StatusCode
 from uuid import UUID
 
 from pydantic import BaseModel, Field
+from app.core.event_contracts import OrderEvent, OrderPaid, parse_order_paid
 from sqlalchemy import exists
 from sqlalchemy.dialects.postgresql import insert
 
@@ -21,22 +22,6 @@ from app.core.events import delivery_failed, order_cancelled
 from app.core.rabbitmq import BINDINGS, declare_topology, get_connection
 from app.database import SessionLocal
 from app.models import Delivery, KitchenOrder, Order, OutboxEvent, ProcessedEvent, Role, User
-
-
-class OrderEvent(BaseModel):
-    """Общие поля события: его UUID, ID заказа и ID владельца.
-
-    Pydantic проверяет входящие данные до изменения БД. strict=True запрещает
-    подменять целочисленный ID строкой, а gt=0 требует положительное значение.
-    """
-    event_id: UUID
-    order_id: int = Field(strict=True, gt=0)
-    customer_id: int = Field(strict=True, gt=0)
-
-
-class OrderPaid(OrderEvent):
-    """Проверенный факт оплаты с конечной неотрицательной суммой списания."""
-    amount: float = Field(ge=0, allow_inf_nan=False)
 
 
 class DeliveryFailed(OrderEvent):
@@ -140,7 +125,7 @@ def compensate_payment(db, order, payload: DeliveryFailed) -> str:
     payment = db.get(OutboxEvent, str(payload.payment_event_id))
     if payment is None or payment.routing_key != "order.paid":
         raise ValueError("Исходное событие оплаты не найдено")
-    paid = OrderPaid.model_validate(payment.payload)
+    paid = parse_order_paid(payment.payload, allow_legacy=True)
     if paid.order_id != order.id or paid.customer_id != order.user_id:
         raise ValueError("Событие оплаты относится к другому заказу")
     # Блокировка пользователя предотвращает потерю параллельного изменения баланса.
@@ -203,7 +188,8 @@ async def process_message(message, consumer: str) -> None:
             async with message.process(requeue=False):
                 if message.routing_key not in BINDINGS[consumer]:
                     raise ValueError("Неподходящий тип события для consumer")
-                payload=EVENT_SCHEMAS[message.routing_key].model_validate_json(message.body)
+                payload=(parse_order_paid(message.body, allow_legacy=True) if message.routing_key=="order.paid"
+                         else EVENT_SCHEMAS[message.routing_key].model_validate_json(message.body))
                 span.set_attribute("order_id",payload.order_id)
                 span.set_attribute("event_id",str(payload.event_id))
                 result=save_event(payload,consumer,message.routing_key)

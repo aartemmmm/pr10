@@ -19,6 +19,8 @@ def order_paid(order_id: int, customer_id: int, amount: float) -> dict:
         "order_id": order_id,
         "customer_id": customer_id,
         "amount": amount,
+        "total": amount,
+        "currency": "RUB",
     }
 
 

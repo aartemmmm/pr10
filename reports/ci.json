@@ -1,0 +1,8 @@
+{
+  "status": "awaiting_commit_and_push_approval",
+  "repository": "https://github.com/aartemmmm/pr10",
+  "local_workflow": "implemented",
+  "green_run": null,
+  "red_run": null,
+  "merge_block_verified": false
+}

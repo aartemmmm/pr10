@@ -10,3 +10,7 @@ celerybeat-schedule*
 frontend/
 
 .local
+
+mutants/
+reports/
+loadtest/results/

@@ -1,10 +1,10 @@
-# Практическая № 9 — наблюдаемость
+# Практическая №10 — требования
 
-Требования: сквозной correlation ID → JSON stdout → Prometheus → Grafana и расследование → Sentry → OpenTelemetry/Jaeger.
+| Уровень | Требование |
+| --- | --- |
+|6–7 | Testcontainers PostgreSQL, изоляция, Locust с RPS/latency и доказанным узким местом |
+|8 | GitHub Actions на push/PR и красная обязательная проверка, блокирующая merge |
+|9 | Всё выше + Pact либо mutmut с усилением тестов |
+|10 | Оба бонуса: Pact и mutmut |
 
-Отчёт и соответствие баллам: [README.md](README.md).
-Порядок демонстрации: [LAB9-GUIDE.md](LAB9-GUIDE.md).
-Теория и контрольные вопросы: [LAB9-THEORY.md](LAB9-THEORY.md).
-План реализации: [LAB9-AGENT-PLAN.md](LAB9-AGENT-PLAN.md).
-
-Локальные компоненты реализованы. Внешняя проверка Sentry ожидает DSN проекта: до неё уровень 9/10 целиком не подтверждён.
+Построчная карта: [LAB10-IMPLEMENTATION.md](./LAB10-IMPLEMENTATION.md). Сдача: [LAB10-GUIDE.md](./LAB10-GUIDE.md). Теория: [LAB10-THEORY.md](./LAB10-THEORY.md). Реальные результаты: README и reports/.

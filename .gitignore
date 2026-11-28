@@ -6,3 +6,13 @@ __pycache__/
 celerybeat-schedule*
 
 .local/
+
+.pytest_cache/
+.coverage*
+mutants/
+.mutmut-cache/
+reports/coverage/
+
+reports/*.log
+
+LAB10-AGENT-PLAN.md
