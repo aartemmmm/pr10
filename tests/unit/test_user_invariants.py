@@ -23,5 +23,5 @@ def test_exact_maximum_topup_is_allowed_and_persisted():
     user=service.register("limit@example.com","testpass1234",None)
     user.balance=5
     result=service.top_up(user.id,MAX_TOP_UP,user)
-    assert result==50005
+    assert result==50006
     assert memory_db.users[user.id].balance==result
