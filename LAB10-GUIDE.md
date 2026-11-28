@@ -142,3 +142,15 @@ docker compose --profile test run --rm tests mutmut show 'app.modules.users.serv
 | Есть ли промокоды в задании10? | Нет, тест1000 применений из учебной практики — отдельный сценарий |
 
 Точные файлы/строки: [LAB10-IMPLEMENTATION.md](./LAB10-IMPLEMENTATION.md). Теория: [LAB10-THEORY.md](./LAB10-THEORY.md).
+
+## Подтверждённые запуски GitHub Actions
+
+| Проверка | Фактический результат | Ссылка |
+| --- | --- | --- |
+| Исправная версия | Все4 jobs успешно | [Зелёный CI](https://github.com/aartemmmm/pr10/actions/runs/46131448092) |
+| Намеренная ошибка assert50006 вместо50005 | regressions и required завершились failure; PR имел blocked | [Красный CI](https://github.com/aartemmmm/pr10/actions/runs/46131514858) |
+| Исправление того же теста | Все4 jobs снова успешно | [Повторный зелёный CI](https://github.com/aartemmmm/pr10/actions/runs/46131709056) |
+| Отрицательный опыт | Ошибка исправлена в отдельной ветке, в main не попадала | [Демонстрационный PR №1](https://github.com/aartemmmm/pr10/pull/1) |
+| Итоговые материалы | Подготовлены в codex/lab10-ready | [PR №2](https://github.com/aartemmmm/pr10/pull/2) |
+
+Защита main требует check required от GitHub Actions (app15368), действует и для администратора. Все перечисленные прогоны запущены через workflow_dispatch. Автозапуск на push/PR настроен в YAML, но при проверке не сработал: после исправления PR всё ещё blocked. Поэтому полный пункт8 пока не подтверждён; для оценки10 нужно дополнительно проверить автоматический запуск и разрешённое слияние исправного PR. Ручные успешные прогоны не подменяют эту проверку.

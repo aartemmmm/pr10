@@ -18,7 +18,7 @@
 | 4.2 | Найти узкое место по метрикам | [app/core/metrics.py:41](./app/core/metrics.py#L41) | Длина очереди default, занятые соединения; CPU/RSS встроенного exporter. | Графики и вывод в README |
 | 4.2 | Связать нагрузку с Grafana | [grafana/dashboards/sirius.json:151](./grafana/dashboards/sirius.json#L151) | Добавлены CPU, пул PostgreSQL и очередь Celery; старые5 панелей сохранены. | Grafana3010, период UTC прогона |
 | 4.3;8 | CI на push/PR | [.github/workflows/tests.yml:2](./.github/workflows/tests.yml#L2) | Регрессии, интеграции Testcontainers и Pact, артефакты отчётов. | Внешние URL в reports/ci.json |
-| 4.3;8 | Красный CI действительно блокирует merge | [.github/workflows/tests.yml:79](./.github/workflows/tests.yml#L79) | Общий job не проходит при failed/skipped обязательном дочернем; в GitHub надо сделать его required. | Статус реальной настройки в reports/ci.json |
+| 4.3;8 | Красный CI действительно блокирует merge | [.github/workflows/tests.yml:82](./.github/workflows/tests.yml#L82) | Общий job не проходит при failed/skipped обязательном дочернем; в GitHub надо сделать его required. | Статус реальной настройки в reports/ci.json |
 | 5А;9–10 | Сгенерировать message Pact V4 | [tests/contracts/conftest.py:10](./tests/contracts/conftest.py#L10) | Consumer sirius-kitchen, provider sirius-orders; matchers и настоящий Pact JSON. | pacts/sirius-kitchen-sirius-orders.json |
 | 5А | Consumer использует настоящий валидатор | [tests/contracts/test_kitchen_consumer.py:12](./tests/contracts/test_kitchen_consumer.py#L12) | Pact.verify передаёт тело в parse_order_paid, применяемый кухней. | Положительная проверка прошла |
 | 5А | Provider проверяет реальный OrderPaid | [tests/contracts/test_order_paid_provider.py:11](./tests/contracts/test_order_paid_provider.py#L11) | Verifier.message_handler вызывает app.core.events.order_paid, а не копию ожидаемого словаря. | Provider verification прошла |
@@ -37,3 +37,5 @@
 - Pact проверяет новый total/currency и сохраняет amount для старой Saga. Проверка legacy не заменяет проверку строгого нового контракта.
 - Mutmut ограничен двумя указанными файлами, а не всем приложением. Декорированные методы OrderService инструмент мутирует не полностью: фактический набор74 зафиксирован отчётом. Оставшиеся28 survivors включают изменения текстов ошибок;1 мутант не покрыт тестом. Это не100% mutation score.
 - Локальные зелёные проверки не доказывают GitHub Actions и branch protection. Для полной оценки8–10 открыть фактические URL из reports/ci.json и показать required check/отрицательный PR.
+
+GitHub: реальные green/red/fix runs подтверждены, но все имеют event=workflow_dispatch. Автоматические push/PR и снятие блокировки после исправления остаются неподтверждёнными; актуальные детали — reports/ci.json.

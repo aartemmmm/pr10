@@ -1,8 +1,38 @@
 {
-  "status": "awaiting_commit_and_push_approval",
+  "status": "manual_ci_verified_automatic_trigger_pending",
   "repository": "https://github.com/aartemmmm/pr10",
-  "local_workflow": "implemented",
-  "green_run": null,
-  "red_run": null,
-  "merge_block_verified": false
+  "verified_at": "2026-11-28T09:41:41.599451+00:00",
+  "green_run": {
+    "url": "https://github.com/aartemmmm/pr10/actions/runs/46131448092",
+    "sha": "e806f5a569cad7b6d2239c6fd80fef01ada8d48f",
+    "conclusion": "success",
+    "event": "workflow_dispatch"
+  },
+  "red_run": {
+    "url": "https://github.com/aartemmmm/pr10/actions/runs/46131514858",
+    "sha": "c5a3a1adeede0836da1f9797148fc8bffac9adbc",
+    "conclusion": "failure",
+    "event": "workflow_dispatch"
+  },
+  "negative_pr": "https://github.com/aartemmmm/pr10/pull/1",
+  "merge_block_verified": true,
+  "red_mergeable_state": "blocked",
+  "required_check": {
+    "context": "required",
+    "app_id": 15368,
+    "conclusion": "failure",
+    "strict": true,
+    "enforce_admins": true
+  },
+  "automatic_push_pr_runs_verified": false,
+  "fixed_run": {
+    "url": "https://github.com/aartemmmm/pr10/actions/runs/46131709056",
+    "sha": "15c68bec8f9d5e5ecb1de87aa2707b25b3878176",
+    "conclusion": "success",
+    "event": "workflow_dispatch"
+  },
+  "fixed_mergeable_state": "blocked",
+  "unblock_after_fix_verified": false,
+  "publication_pr": "https://github.com/aartemmmm/pr10/pull/2",
+  "merge_approval": "required_by_automatic_approval_review"
 }
