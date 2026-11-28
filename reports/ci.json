@@ -1,5 +1,5 @@
 {
-  "status": "manual_ci_verified_automatic_trigger_pending",
+  "status": "awaiting_user_browser_session_for_automatic_ci",
   "repository": "https://github.com/aartemmmm/pr10",
   "verified_at": "2026-11-28T09:41:41.599451+00:00",
   "green_run": {
@@ -15,7 +15,7 @@
     "event": "workflow_dispatch"
   },
   "negative_pr": "https://github.com/aartemmmm/pr10/pull/1",
-  "merge_block_verified": true,
+  "merge_block_verified": false,
   "red_mergeable_state": "blocked",
   "required_check": {
     "context": "required",
@@ -34,5 +34,19 @@
   "fixed_mergeable_state": "blocked",
   "unblock_after_fix_verified": false,
   "publication_pr": "https://github.com/aartemmmm/pr10/pull/2",
-  "merge_approval": "required_by_automatic_approval_review"
+  "merge_approval": "user_approved_PR2_after_checks",
+  "red_pr_block_observed": true,
+  "red_failure_caused_merge_block_verified": false,
+  "merge_attempt": {
+    "http_status": 405,
+    "message": "Required status check \"required\" is expected."
+  },
+  "final_manual_run": {
+    "url": "https://github.com/aartemmmm/pr10/actions/runs/46131916258",
+    "sha": "bfff56cb0efd430429a2f58987791c7519e74108",
+    "conclusion": "success",
+    "event": "workflow_dispatch"
+  },
+  "explanation": "GitHub does not evaluate workflow_dispatch jobs as required PR checks. Both red and fixed PRs remain blocked. Automatic push/pull_request runs must be verified before merge.",
+  "documentation": "https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks"
 }
