@@ -107,3 +107,17 @@ CSV/HTML ступеней и исходные временные ряды Promet
 ## CI и сдача
 
 Источник: .github/workflows/tests.yml. Репозиторий: https://github.com/aartemmmm/pr10. Статус внешних запусков/required checks и ссылки: reports/ci.json. До появления реальных green/red URLs локальная suite не заменяет CI. Намеренно сломанный тест демонстрируется в отдельной ветке, готовое приложение после опыта должно остаться зелёным.
+
+## Подтверждённые запуски GitHub Actions
+
+| Проверка | Фактический результат | Ссылка |
+| --- | --- | --- |
+| Исправная версия | Все4 jobs успешно | [Зелёный CI](https://github.com/aartemmmm/pr10/actions/runs/46131448092) |
+| Намеренная ошибка assert50006 вместо50005 | regressions и required завершились failure; PR имел blocked, но причинность блокировки не подтверждена | [Красный CI](https://github.com/aartemmmm/pr10/actions/runs/46131514858) |
+| Исправление того же теста | Все4 jobs снова успешно | [Повторный зелёный CI](https://github.com/aartemmmm/pr10/actions/runs/46131709056) |
+| Отрицательный опыт | Ошибка исправлена в отдельной ветке, в main не попадала | [Демонстрационный PR №1](https://github.com/aartemmmm/pr10/pull/1) |
+| Итоговые материалы | Подготовлены в codex/lab10-ready | [PR №2](https://github.com/aartemmmm/pr10/pull/2) |
+
+Защита main требует check required от GitHub Actions (app15368), действует и для администратора. Все перечисленные прогоны запущены через workflow_dispatch. Автозапуск на push/PR настроен в YAML, но при проверке не сработал: после исправления PR всё ещё blocked. Поэтому полный пункт8 пока не подтверждён; для оценки10 нужно дополнительно проверить автоматический запуск и разрешённое слияние исправного PR. Ручные успешные прогоны не подменяют эту проверку.
+
+Уточнение проверки защиты: GitHub вернул405 Required status check "required" is expected даже после зелёного ручного CI. Значит красный run доказал обнаружение ошибки тестом, но не доказал блокировку именно из-за этой ошибки: ручные runs вообще не учитываются для PR. [Официальное правило GitHub](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks). Требуется обычный автоматический push/PR run; защита main сохранена.
